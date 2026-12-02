@@ -525,6 +525,8 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
                         U"P" + asciiText(std::to_string(i + 1)) + U" " + network::nicknameText(s.names[i]);
                     if (label.size() > 24)
                         label = label.substr(0, 23) + U"…";
+                    if (i + 1 == menu.ownId())
+                        label += U" · Вы";
                     label += s.slots[i] == SlotKind::Empty ? U" · свободно"
                              : s.slots[i] == SlotKind::Bot ? U" · бот"
                              : s.ready[i]                  ? U" · готов"
@@ -535,7 +537,7 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
                         label += U" · " + asciiText(std::to_string(s.rules.format == MatchFormat::Teams
                                                                        ? s.teamScore[s.teams[i] - 1]
                                                                        : s.score[i]));
-                    if (!centeredText(renderer, label, 153 + i * 20, 1, white))
+                    if (!centeredText(renderer, label, 146 + i * 17, 1, white))
                         return false;
                 }
                 if (!centeredText(renderer, mapInfo(s.map).name, 222, 1, blue))

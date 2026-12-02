@@ -44,6 +44,8 @@ std::vector<MenuButton> Menu::buttons() const
                 auto team = offline ? teams_[i] : snapshot_.teams[i];
                 std::u32string name =
                     offline ? (i ? U"Бот" : U"Вы") : network::nicknameText(snapshot_.names[i]);
+                if (!offline && i + 1 == own_)
+                    name += U" / Вы";
                 rosterLabels_.push_back(U"P" + asciiText(std::to_string(i + 1)) + U" · " +
                                         (kind == SlotKind::Empty ? U"Свободно" : name));
                 rosterLabels_.push_back(kind == SlotKind::Human ? U"Человек"
