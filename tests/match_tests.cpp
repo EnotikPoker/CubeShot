@@ -86,12 +86,16 @@ void rules()
     advance(m, 400);
     expect(m.phase() == MatchPhase::Lobby, "One player cannot start");
     m.connect(2);
+    expect(!m.snapshot().ready[0], "Composition change resets human readiness");
+    m.setReady(1, true);
     m.setReady(2, true);
     expect(m.phase() == MatchPhase::Countdown, "Both ready start countdown");
     advance(m, 120);
     m.disconnect(2);
-    expect(m.phase() == MatchPhase::Lobby && m.snapshot().remaining == 0 && !m.snapshot().ready[0],
-           "Disconnect cancels countdown");
+    expect(m.phase() == MatchPhase::Countdown && m.snapshot().slots[1] == SlotKind::Bot &&
+               m.snapshot().remaining > 0,
+           "Disconnect during countdown transfers the prepared body to a bot");
+    m = Match{};
     ready(m);
     expect(m.phase() == MatchPhase::Round, "Countdown lasts three seconds");
     const auto firstRound = m.round();

@@ -185,11 +185,11 @@ void onlineConnectionLifecycle()
     expect(!guest.connection.session() && guest.menu.screen() == Screen::OnlineBrowser,
            "Leaving an online match closes the connection and opens online browser");
     until(
-        tick, [&] { return host.connection.session()->snapshot()->phase == MatchPhase::Lobby; },
-        "Server returns to lobby while settings remain open");
+        tick, [&] { return host.connection.session()->snapshot()->slots[1 - hostSlot] == SlotKind::Bot; },
+        "Server keeps countdown with a bot while settings remain open");
     expect(host.menu.screen() == Screen::Settings, "Peer leaving must not discard settings draft");
     host.menu.closeSettings();
-    expect(host.menu.screen() == Screen::Lobby, "Closing settings returns to the current lobby");
+    expect(host.menu.screen() == Screen::Paused, "Closing settings returns to the continuing match");
     host.menu.open(Screen::Main);
     host.handle(MenuAction::LeaveRoom);
     expect(!host.connection.session() && host.menu.screen() == Screen::Main,

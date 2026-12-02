@@ -37,6 +37,7 @@ struct Server::Impl
     std::map<HSteamNetConnection, Peer> peers;
     Match match;
     BotRoster bots;
+    std::array<bool, maxPlayers> reserved{};
     std::string token;
     AdmitPlayer admission;
     std::array<std::string, maxPlayers> names{"Игрок 1", "Игрок 2", "Игрок 3", "Игрок 4"};
@@ -304,6 +305,13 @@ struct Server::Impl
         {
             if (e.ready().selection_revision() != match.snapshot().selectionRevision)
                 return;
+            if (e.ready().ready())
+            {
+                const auto state = match.snapshot();
+                for (unsigned i = 0; i < state.rules.participants; ++i)
+                    if (reserved[i] && state.slots[i] != SlotKind::Human)
+                        return;
+            }
             match.setReady(peer.id, e.ready().ready());
             broadcast(true);
         }
@@ -319,6 +327,11 @@ struct Server::Impl
         }
         else if (e.has_rule_choice())
         {
+            if (e.rule_choice().participants() > maxPlayers)
+                return;
+            for (unsigned i = e.rule_choice().participants(); i < maxPlayers; ++i)
+                if (reserved[i])
+                    return;
             match.selectRules(peer.id,
                               MatchRules{e.rule_choice().wins(), GameMode(e.rule_choice().mode()),
                                          e.rule_choice().stages(), e.rule_choice().control_goal(),
@@ -378,6 +391,11 @@ void Server::poll()
     }
     for (auto c : expired)
         impl_->remove(c, "Peer timed out", AbortReason::PeerTimeout);
+}
+
+void Server::setReservedSlots(const std::array<bool, maxPlayers>& reserved)
+{
+    impl_->reserved = reserved;
 }
 
 bool Server::prepareRoom(MatchRules rules)

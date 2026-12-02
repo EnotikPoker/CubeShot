@@ -148,6 +148,20 @@ void wireAndPrediction()
         Prediction pred;
         pred.reconcile(*decoded, 4);
         check(pred.player().has_value(), "Fourth participant can predict its own body");
+        auto boomerangPlayer = s.players[3];
+        boomerangPlayer.weapon.equip(WeaponKind::FireBoomerang);
+        auto boomerang = boomerangPlayer.shotPrototype({-1, 0});
+        boomerang.id = 9001;
+        boomerang.hitMask = (1u << 3) | (1u << 4);
+        s.bullets.push_back(boomerang);
+        auto hitSnapshot = network::encodeSnapshot(s);
+        auto withHits = network::decodeSnapshot(hitSnapshot);
+        check(withHits && withHits->bullets[0].hitMask == 24,
+              "Boomerang hits on players three and four survive serialization");
+        hitSnapshot.mutable_bullets(0)->set_hit_mask(1u << 5);
+        check(!network::decodeSnapshot(hitSnapshot), "Boomerang cannot name a nonexistent fifth participant");
+        hitSnapshot.mutable_bullets(0)->set_hit_mask(1u);
+        check(!network::decodeSnapshot(hitSnapshot), "Boomerang cannot name participant zero");
         encoded.mutable_players(3)->set_id(2);
         check(!network::decodeSnapshot(encoded), "Duplicate participant IDs rejected");
         encoded = network::encodeSnapshot(s);
@@ -178,6 +192,18 @@ void friendlyFire()
         check(ally.health == 100 && ally.burning == 0 && ally.bleeding == 0,
               "All weapons preserve allied health and statuses with friendly fire disabled");
     }
+    for (unsigned k = 1; k <= activeCount; ++k)
+    {
+        World active(arena, 4);
+        active.setTeams({{1, 1, 2, 2}}, false);
+        active.setActives(1, {ActiveKind(k), ActiveKind::None});
+        active.requestAction(1, false, false, {1, 0}, 1, false, 1);
+        for (unsigned n = 0; n < 360; ++n)
+            active.update(dt);
+        const auto& ally = active.players()[1];
+        check(ally.health == 100 && ally.burning == 0 && ally.bleeding == 0 && ally.slow == 0,
+              "All active abilities preserve allied health and harmful statuses");
+    }
     World world(arena, 4);
     world.setTeams({{1, 1, 2, 2}}, true);
     world.requestAction(1, false, true, {1, 0});
@@ -191,6 +217,22 @@ void friendlyFire()
         world.update(dt);
     check(world.players()[1].health == 100 && world.players()[2].health == 80,
           "Friendly body does not absorb a projectile");
+}
+
+void teammateDamageIsNotHostile()
+{
+    auto arena = Arena::create(MapId::Duel);
+    World world(arena, 4);
+    world.setTeams({{1, 1, 2, 2}}, true);
+    auto& p = const_cast<std::vector<Player>&>(world.players());
+    p[0].position = {80, 392};
+    p[1].position = {150, 392};
+    p[1].lastHostileAgo = 99;
+    world.requestAction(1, false, true, {1, 0});
+    for (unsigned n = 0; n < 120; ++n)
+        world.update(dt);
+    check(p[1].health < 100 && p[1].lastHostileAgo > 8,
+          "Friendly damage is not an enemy encounter for Control upgrade eligibility");
 }
 
 void spawns()
@@ -226,6 +268,7 @@ int main()
         control();
         wireAndPrediction();
         friendlyFire();
+        teammateDamageIsNotHostile();
         spawns();
         std::cout << "Four-player rules, teams, choices, protocol and maps passed\n";
     }

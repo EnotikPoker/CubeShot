@@ -152,7 +152,7 @@ bool World::damage(Player& player, const Bullet& bullet, Vec2 at, int amount, bo
     const int actual = std::min(amount, std::max(0, player.health - pendingDamage_[index]));
     pendingDamage_[index] += amount;
     player.damageQuiet = 0;
-    if (hostile && !flags.environmental)
+    if (hostile && !allied(bullet.shooterId, player.id) && !flags.environmental)
         player.lastHostileAgo = 0;
     if (hostile && !periodic && !reflected && !bullet.secondary)
     {

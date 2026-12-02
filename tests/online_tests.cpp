@@ -181,6 +181,8 @@ void reservationsAndCombat()
         3, "Unreserved connection resolves");
     expect(!intruder.connected(), "Internet servers reject direct unreserved admission");
     r.host.connect(firstAddress, "", "Хозяин", first.body["token"]);
+    r.until([&] { return r.host.connected() && r.host.snapshot().has_value(); }, 3,
+            "First admitted human owns the room");
     r.guest.connect(second.body["address"], "", "Гость", second.body["token"]);
     r.until([&]
             { return r.host.connected() && r.guest.connected() && r.host.snapshot() && r.guest.snapshot(); },
@@ -284,7 +286,19 @@ void fourPlayerReservations()
                    "Directory exposes four-place rules and reservations");
         }
     expect(found, "Reserved room appears in catalog");
+    Client intruder;
+    intruder.connect(first.body["address"]);
+    r.until(
+        [&]
+        {
+            intruder.poll();
+            return !intruder.connecting();
+        },
+        3, "Invalid four-place admission resolves");
+    expect(!intruder.connected(), "Unreserved peer cannot enter or reset a prepared four-place arena");
     r.host.connect(first.body["address"], "", "Хозяин", first.body["token"]);
+    r.until([&] { return r.host.connected() && r.host.snapshot().has_value(); }, 3,
+            "Four-player owner joins before guests");
     r.guest.connect(guest.body["address"], "", "Гость", guest.body["token"]);
     r.until(
         [&] {
@@ -292,6 +306,27 @@ void fourPlayerReservations()
                    r.host.snapshot()->connected[1];
         },
         3, "Reserved users join expanded arena");
+    r.host.selectRules(MatchRules{});
+    r.run(.1);
+    expect(r.host.snapshot()->rules.participants == 4,
+           "Room capacity cannot discard outstanding reservations");
+    for (unsigned id = 3; id <= 4; ++id)
+    {
+        r.host.configureSlot(id, SlotKind::Bot, 1, id % 2 ? 1 : 2);
+        r.until([&] { return r.host.snapshot()->slots[id - 1] == SlotKind::Bot; }, 2,
+                "Prepare bots in reserved places");
+    }
+    r.host.ready(true);
+    r.guest.ready(true);
+    r.run(.1);
+    expect(r.host.snapshot()->phase == MatchPhase::Lobby,
+           "Pending human reservations prevent a premature bot-filled start");
+    r.api("DELETE", "/v1/reservations/" + third.body["token"].get<std::string>());
+    r.api("DELETE", "/v1/reservations/" + fourth.body["token"].get<std::string>());
+    r.host.ready(true);
+    r.guest.ready(true);
+    r.until([&] { return r.host.snapshot()->phase == MatchPhase::Countdown; }, 2,
+            "Cancellation releases pending places for bots");
     r.host.disconnect();
     r.until([&] { return r.guest.snapshot() && r.guest.snapshot()->host == 2; }, 3,
             "Dedicated ownership transfers to next human");

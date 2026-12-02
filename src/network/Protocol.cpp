@@ -590,7 +590,8 @@ std::optional<WorldSnapshot> decodeSnapshot(const wire::Snapshot& in)
             v.lifetime() <= 0 || v.lifetime() > 10.01f || v.weapon() >= weaponCount || !v.damage() ||
             v.damage() > 100 || !std::isfinite(v.gravity()) || v.gravity() < -35 || v.gravity() > 900)
             return {};
-        if (!std::isfinite(v.age()) || v.age() < 0 || v.age() > 10.01f || v.hit_mask() > 0x6)
+        if (!std::isfinite(v.age()) || v.age() < 0 || v.age() > 10.01f ||
+            (v.hit_mask() & ~((1u << (maxPlayers + 1)) - 2u)))
             return {};
         Bullet b;
         b.id = v.id();

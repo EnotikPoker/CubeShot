@@ -181,7 +181,8 @@ void testLanNavigation()
     expect(menu.screen() == Screen::Paused, "Snapshots do not close personal overlay");
     m.disconnect(1);
     menu.networkState(m.snapshot(), 2);
-    expect(menu.screen() == Screen::Lobby && !menu.message().empty(), "Disconnect exits overlay to lobby");
+    expect(menu.screen() == Screen::Paused && m.snapshot().slots[0] == SlotKind::Bot,
+           "Disconnect preserves the personal overlay and hands the prepared opponent to a bot");
 }
 
 void testOnlineNavigation()

@@ -604,6 +604,8 @@ bool renderMatchHud(SDL_Renderer* renderer, const WorldSnapshot& s, PlayerId own
         if (i)
             score += U" : ";
         score +=
+            (s.rules.format == MatchFormat::Teams ? std::u32string(U"К") : std::u32string(U"P")) +
+            asciiText(std::to_string(i + 1)) + U" " +
             asciiText(std::to_string(s.rules.format == MatchFormat::Teams ? s.teamScore[i] : s.score[i]));
     }
     if (s.rules.mode == GameMode::ArmsRace)
@@ -620,7 +622,7 @@ bool renderMatchHud(SDL_Renderer* renderer, const WorldSnapshot& s, PlayerId own
         if (!drawWeaponHud(renderer, *player))
             return false;
     }
-    if (!centeredText(renderer, score, 480, textWidth(renderer, score, 1) > 320 ? 1 : 1, white))
+    if (!centeredText(renderer, score, 12, 1, white))
         return false;
     std::u32string status;
     if (s.rules.mode == GameMode::Chaos)

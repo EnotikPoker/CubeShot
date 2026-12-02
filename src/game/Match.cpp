@@ -144,14 +144,15 @@ void Match::connect(PlayerId id)
         return;
     slots_[id - 1] = SlotKind::Human;
     connected_[id - 1] = true;
-    ready_[id - 1] = false;
+    ready_ = {};
 }
 
 void Match::disconnect(PlayerId id, AbortReason reason)
 {
     if (!validId(id) || id > rules_.participants || !connected_[id - 1])
         return;
-    if (phase_ == MatchPhase::Round || phase_ == MatchPhase::RoundEnd || phase_ == MatchPhase::Armory)
+    if (phase_ == MatchPhase::Countdown || phase_ == MatchPhase::Round || phase_ == MatchPhase::RoundEnd ||
+        phase_ == MatchPhase::Armory)
     {
         replaceWithBot(id);
         return;

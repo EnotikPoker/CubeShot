@@ -439,9 +439,11 @@ SDL_FColor ownerColor(PlayerId id, PlayerId own)
 {
     if (id == own)
         return {.23f, .67f, .98f, 1};
-    static constexpr SDL_FColor colors[]{
-        {.96f, .21f, .29f, 1}, {.96f, .21f, .29f, 1}, {.95f, .75f, .2f, 1}, {.69f, .38f, .94f, 1}};
-    return colors[(id - 1) % maxPlayers];
+    if (!id)
+        return {.6f, .65f, .7f, 1};
+    static constexpr SDL_FColor colors[]{{.96f, .21f, .29f, 1}, {.95f, .75f, .2f, 1}, {.69f, .38f, .94f, 1}};
+    const unsigned rank = id - 1 - (own && own < id ? 1u : 0u);
+    return colors[rank % std::size(colors)];
 }
 
 void remains(const Painter& p, const PhysicsPiece& piece, PlayerId own, bool blood, bool fragment)
