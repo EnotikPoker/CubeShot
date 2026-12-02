@@ -141,7 +141,7 @@ void mapChangeAfterMatch()
         m.connect(2);
         if (voting)
         {
-            m.selectMap(1, MapId::Duel, 0);
+            m.selectMap(1, MapId::Duel, m.snapshot().selectionRevision);
             m.selectMap(2, MapId::Duel, m.snapshot().selectionRevision);
         }
         m.selectRules(1, {5}, m.snapshot().selectionRevision);

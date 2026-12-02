@@ -184,9 +184,13 @@ void reservationsAndCombat()
     r.until([&] { return r.host.connected() && r.host.snapshot().has_value(); }, 3,
             "First admitted human owns the room");
     r.guest.connect(second.body["address"], "", "Гость", second.body["token"]);
-    r.until([&]
-            { return r.host.connected() && r.guest.connected() && r.host.snapshot() && r.guest.snapshot(); },
-            3, "Both reserved players join");
+    r.until(
+        [&]
+        {
+            return r.host.connected() && r.guest.connected() && r.host.snapshot() && r.guest.snapshot() &&
+                   r.host.snapshot()->connected[1] && r.guest.snapshot()->connected[1];
+        },
+        3, "Both reserved players join");
     expect(r.host.snapshot()->names[0] == "Хозяин" && r.guest.snapshot()->names[1] == "Гость",
            "Trusted names reach both clients");
     Client replay;

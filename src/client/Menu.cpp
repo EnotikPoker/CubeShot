@@ -895,22 +895,32 @@ void Menu::updateRuleLabels()
 
 void Menu::cycleFormat()
 {
-    if (format_ == MatchFormat::Duel)
+    unsigned minimum = 2;
+    if (screen_ == Screen::Lobby)
+        for (unsigned i = 0; i < maxPlayers; ++i)
+            if (snapshot_.slots[i] == SlotKind::Human)
+                minimum = std::max(minimum, i + 1);
+    for (unsigned attempt = 0; attempt < 4; ++attempt)
     {
-        format_ = MatchFormat::FreeForAll;
-        participants_ = 3;
-    }
-    else if (format_ == MatchFormat::FreeForAll && participants_ == 3)
-        participants_ = 4;
-    else if (format_ == MatchFormat::FreeForAll)
-    {
-        format_ = MatchFormat::Teams;
-        participants_ = 4;
-    }
-    else
-    {
-        format_ = MatchFormat::Duel;
-        participants_ = 2;
+        if (format_ == MatchFormat::Duel)
+        {
+            format_ = MatchFormat::FreeForAll;
+            participants_ = 3;
+        }
+        else if (format_ == MatchFormat::FreeForAll && participants_ == 3)
+            participants_ = 4;
+        else if (format_ == MatchFormat::FreeForAll)
+        {
+            format_ = MatchFormat::Teams;
+            participants_ = 4;
+        }
+        else
+        {
+            format_ = MatchFormat::Duel;
+            participants_ = 2;
+        }
+        if (participants_ >= minimum)
+            break;
     }
     updateRuleLabels();
 }

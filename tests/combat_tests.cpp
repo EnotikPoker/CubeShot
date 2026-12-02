@@ -239,9 +239,10 @@ void selectionAndEvents()
     Match lan;
     lan.connect(1);
     lan.connect(2);
-    expect(!lan.selectMap(2, MapId::FactorySmall, 0), "Only LAN host chooses map");
+    expect(!lan.selectMap(2, MapId::FactorySmall, lan.snapshot().selectionRevision),
+           "Only LAN host chooses map");
     lan.setReady(2, true);
-    expect(lan.selectMap(1, MapId::NatureLarge, 0) && !lan.snapshot().ready[1],
+    expect(lan.selectMap(1, MapId::NatureLarge, lan.snapshot().selectionRevision) && !lan.snapshot().ready[1],
            "Map change resets readiness");
     expect(!lan.selectMap(1, MapId::Duel, 0), "Stale map revision rejected");
     lan.setReady(1, true);
@@ -255,7 +256,7 @@ void selectionAndEvents()
     online.setReady(1, true);
     online.setReady(2, true);
     expect(online.phase() == MatchPhase::Lobby, "Voting required before ready");
-    expect(online.selectMap(1, MapId::RuinsMedium, 0), "First online vote");
+    expect(online.selectMap(1, MapId::RuinsMedium, online.snapshot().selectionRevision), "First online vote");
     expect(online.selectMap(2, MapId::FactoryLarge, online.snapshot().selectionRevision),
            "Second online vote");
     online.setReady(1, true);

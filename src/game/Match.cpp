@@ -145,6 +145,7 @@ void Match::connect(PlayerId id)
     slots_[id - 1] = SlotKind::Human;
     connected_[id - 1] = true;
     ready_ = {};
+    ++selectionRevision_;
 }
 
 void Match::disconnect(PlayerId id, AbortReason reason)
