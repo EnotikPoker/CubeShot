@@ -210,7 +210,8 @@ void impairedCombat()
     r.guest.connect(r.address());
     r.until([&] { return r.guest.connected() && r.guest.snapshot(); }, 5, "Guest connects under loss");
     r.guest.selectRules(5);
-    r.run(.2);
+    r.until([&] { return r.host.snapshot()->connected[1]; }, 3,
+            "Host observes the current lobby revision before selecting rules");
     expect(r.server.match().snapshot().rules.wins == 15, "Guest cannot override the host's match goal");
     r.host.selectRules(20);
     r.until([&] { return r.host.snapshot()->rules.wins == 20 && r.guest.snapshot()->rules.wins == 20; }, 3,

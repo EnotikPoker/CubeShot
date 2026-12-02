@@ -54,6 +54,9 @@ int main()
         until([&] { return host.connected() && host.snapshot(); }, 4, "Owner connects with impairment");
         guest.connect("127.0.0.1:29732");
         until([&] { return guest.connected() && guest.snapshot(); }, 4, "Guest connects with impairment");
+        // Joining changes the lobby revision. The host must observe that roster
+        // before sending a rule choice; reliable delivery does not order two peers.
+        until([&] { return host.snapshot()->connected[1]; }, 3, "Host observes the admitted guest");
         MatchRules rules;
         rules.mode = GameMode::Control;
         rules.controlGoal = 120;
