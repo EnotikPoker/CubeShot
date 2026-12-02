@@ -231,7 +231,9 @@ std::vector<MenuButton> Menu::buttons() const
     if (screen_ == Screen::BotSetup || screen_ == Screen::Lobby)
     {
         for (unsigned i = 0; i < result.size(); ++i)
-            result[i].bounds = {{32.f + (i % 2) * 464, 242.f + (i / 2) * 48}, {432, 40}};
+            result[i].bounds = {
+                {32.f + (i % 2) * 464, (screen_ == Screen::BotSetup ? 266.f : 242.f) + (i / 2) * 48},
+                {432, 40}};
     }
     if (screen_ == Screen::Online)
         for (unsigned i = 0; i < result.size(); ++i)
