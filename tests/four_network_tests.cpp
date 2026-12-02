@@ -142,6 +142,61 @@ void serverBots()
     check(shots > 0, "Server-owned bots participate in combat");
 }
 
+void dedicatedOwnership()
+{
+    // Reservation slot and admission order are independent. The first human
+    // may occupy slot 2 and must receive the same controls as a slot-1 host.
+    Server server(29945, "", [](const std::string&, const std::string& name)
+                  { return Admission{name == "Second" ? PlayerId(2) : PlayerId(1), name}; });
+    Client first, second;
+    auto tick = [&]
+    {
+        server.poll();
+        first.poll();
+        second.poll();
+        server.step();
+        if (first.connected())
+            first.control({});
+        if (second.connected())
+            second.control({});
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    };
+    auto until = [&](auto condition, const char* message)
+    {
+        const auto deadline = Clock::now() + std::chrono::seconds(3);
+        while (!condition() && Clock::now() < deadline)
+            tick();
+        check(condition(), message);
+    };
+    const auto address = "127.0.0.1:" + std::to_string(server.port());
+    second.connect(address, "", "Second");
+    until([&] { return second.snapshot() && second.snapshot()->host == 2; },
+          "First admitted reserved slot 2 owns dedicated room");
+    second.selectMap(MapId::FactorySmall);
+    until([&] { return second.snapshot()->map == MapId::FactorySmall; },
+          "Slot-2 owner can select map through Client");
+    auto rules = second.snapshot()->rules;
+    rules.format = MatchFormat::FreeForAll;
+    rules.participants = 3;
+    second.selectRules(rules);
+    until([&] { return second.snapshot()->rules.participants == 3; },
+          "Slot-2 owner can select format through Client");
+    first.connect(address, "", "First");
+    until([&] { return first.snapshot() && first.snapshot()->connected[1]; },
+          "Reserved slot 1 joins the existing owner");
+    check(first.snapshot()->host == 2, "Slot 1 does not displace the admitted owner");
+    second.disconnect();
+    until([&] { return first.snapshot()->host == 1; }, "Ownership transfers on lobby departure");
+    first.selectMap(MapId::Duel);
+    until([&] { return first.snapshot()->map == MapId::Duel; },
+          "Transferred owner can change map through Client");
+    rules.format = MatchFormat::Teams;
+    rules.participants = 4;
+    first.selectRules(rules);
+    until([&] { return first.snapshot()->rules.format == MatchFormat::Teams; },
+          "Transferred owner can change format through Client");
+}
+
 int main()
 {
     try
@@ -152,6 +207,7 @@ int main()
         run(MatchFormat::Teams, 4, 29942);
         simulateNetwork(0, 0);
         serverBots();
+        dedicatedOwnership();
         std::cout << "Four-client actions, prediction, replacement and server bots passed\n";
     }
     catch (const std::exception& e)

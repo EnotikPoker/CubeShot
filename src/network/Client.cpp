@@ -322,7 +322,7 @@ void Client::ready(bool value)
 void Client::selectMap(MapId map)
 {
     if (!connected() || !impl_->latest || !validMap(map) || impl_->latest->phase != MatchPhase::Lobby ||
-        (!impl_->latest->voting && impl_->id != 1))
+        (!impl_->latest->voting && impl_->id != impl_->latest->host))
         return;
     impl_->pendingMap = map;
     auto e = envelope();
@@ -367,7 +367,7 @@ void Client::selectRules(unsigned wins)
 
 void Client::selectRules(MatchRules rules)
 {
-    if (!connected() || !impl_->latest || impl_->id != 1)
+    if (!connected() || !impl_->latest || impl_->id != impl_->latest->host)
         return;
     auto e = envelope();
     e.mutable_rule_choice()->set_format(unsigned(rules.format));
