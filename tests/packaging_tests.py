@@ -256,5 +256,68 @@ class PackagingTests(unittest.TestCase):
         self.assertFalse(any(c.args[0][2] == "edit" for c in mutate.call_args_list))
 
 
+class VerifiedBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.run = {"id": 123, "head_sha": "exact-commit", "event": "push", "status": "completed",
+                    "conclusion": "success", "path": ".github/workflows/build.yml"}
+        common = ["Build", "Test", "Test packaging and release safeguards", "Upload verified player archive"]
+        self.jobs = []
+        for platform, archive in [
+                ("ubuntu-22.04, x64-linux", "Verify Linux archive on clean Ubuntu 22.04 and 24.04"),
+                ("windows-2022, x64-windows", "Verify Windows player archive")]:
+            names = common + [archive] + (["Build and test without SDL"] if "ubuntu" in platform else [])
+            self.jobs.append({"name": f"build ({platform})", "conclusion": "success",
+                              "steps": [{"name": name, "conclusion": "success"} for name in names]})
+        self.artifacts = [{"name": f"CubeShot-{platform}-{release_assets.project_version()}",
+                           "size_in_bytes": 123, "expired": False} for platform in ("Linux", "Windows")]
+
+    def find(self):
+        def response(*args):
+            path = args[-1]
+            if "actions/workflows/" in path:
+                return json.dumps({"workflow_runs": [self.run]})
+            if "/jobs?" in path:
+                return json.dumps({"jobs": self.jobs})
+            if "/artifacts?" in path:
+                return json.dumps({"artifacts": self.artifacts})
+            self.fail("Unexpected API request: " + path)
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}), \
+                patch.object(release_assets, "command", side_effect=response):
+            return release_assets.verified_run("exact-commit")
+
+    def test_reuses_exact_successful_push_with_both_verified_archives(self):
+        self.assertEqual(self.find(), "123")
+
+    def test_rejects_other_commit_untrusted_event_or_unsuccessful_workflow(self):
+        for key, value in [("head_sha", "other"), ("event", "pull_request"),
+                           ("status", "in_progress"), ("conclusion", "failure"),
+                           ("path", ".github/workflows/unrelated.yml")]:
+            original = self.run[key]
+            with self.subTest(key=key):
+                self.run[key] = value
+                self.assertEqual(self.find(), "")
+            self.run[key] = original
+
+    def test_requires_actual_tests_and_package_checks_in_both_jobs(self):
+        for job in self.jobs:
+            for step in job["steps"]:
+                with self.subTest(job=job["name"], step=step["name"]):
+                    step["conclusion"] = "skipped"
+                    self.assertEqual(self.find(), "")
+                    step["conclusion"] = "success"
+        self.jobs.pop()
+        self.assertEqual(self.find(), "")
+
+    def test_rejects_expired_missing_empty_or_other_version_archives(self):
+        for key, value in [("expired", True), ("size_in_bytes", 0), ("name", "CubeShot-Windows-0.0.0")]:
+            original = self.artifacts[0][key]
+            with self.subTest(key=key):
+                self.artifacts[0][key] = value
+                self.assertEqual(self.find(), "")
+            self.artifacts[0][key] = original
+        self.artifacts.pop()
+        self.assertEqual(self.find(), "")
+
+
 if __name__ == "__main__":
     unittest.main()
