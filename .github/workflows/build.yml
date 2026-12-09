@@ -13,6 +13,8 @@ jobs:
           - os: windows-2022
             triplet: x64-windows
     runs-on: ${{ matrix.os }}
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/cubeshot-vcpkg-cache
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -65,9 +67,27 @@ jobs:
           if grep -q 'System package .* is missing' aclocal.log; then
             exit 1
           fi
+      - name: Restore dependency binaries
+        id: dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ runner.os }}-vcpkg-e4563094-v1-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlays/**') }}
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-e4563094-v1-
+      - name: Prepare dependency cache
+        shell: bash
+        run: mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
       - name: Configure
+        id: configure
         shell: bash
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/cubeshot-vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }}
+      - name: Save dependency binaries
+        if: always() && steps.configure.outcome == 'success' && steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - name: Build
         shell: bash
         run: |
@@ -132,6 +152,8 @@ jobs:
             build/CMakeFiles/CMakeConfigureLog.yaml
             build/vcpkg-manifest-install.log
             build/Testing/Temporary/
+            build-headless/Testing/Temporary/
+            build-headless/CMakeFiles/CMakeConfigureLog.yaml
             ${{ runner.temp }}/cubeshot-vcpkg/buildtrees/*/*.log
 
   release:

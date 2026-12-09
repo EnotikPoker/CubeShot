@@ -129,6 +129,28 @@ void nearbyBarrelSafety()
         tick(world, bot, held);
     expect(world.players()[1].health == 50,
            "Bot checks the first barrel in its firing line and repositions instead of killing itself");
+    World stationary(arena, 2);
+    const_cast<std::vector<WorldEntity>&>(stationary.entities()).push_back(barrel);
+    stationary.setHealth(2, 50);
+    BotController escape(arena, BotDifficulty::Hard, 42);
+    auto frozen = observeBot(stationary, 2, 1);
+    bool movedAway = false;
+    for (unsigned n = 0; n < 120; ++n)
+    {
+        auto input = escape.update(frozen, dt);
+        movedAway = movedAway || (input.moveDirection > 0 && input.jump);
+    }
+    expect(movedAway,
+           "Cancelling an unsafe barrel shot also commands an escape, rather than pinning the bot");
+    World healthy(arena, 2);
+    const_cast<std::vector<WorldEntity>&>(healthy.entities()).push_back(barrel);
+    BotController determined(arena, BotDifficulty::Hard, 42);
+    const auto blocked = observeBot(healthy, 2, 1);
+    bool brokeThrough = false;
+    for (unsigned n = 0; n < 120 * 4; ++n)
+        brokeThrough = determined.update(blocked, dt).shoot || brokeThrough;
+    expect(brokeThrough,
+           "A healthy bot eventually clears a persistent barrel without accepting lethal self damage");
     auto frontArena = flat(530, 600);
     World front(frontArena, 2);
     barrel.position = {480, 412};

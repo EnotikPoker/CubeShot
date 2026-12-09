@@ -35,6 +35,8 @@ void BotController::reset()
     progressShields_ = 0;
     progressTerrain_ = 0;
     repositionUntil_ = 0;
+    barrelEscapeUntil_ = barrelEscapeMove_ = barrelBlockedAt_ = 0;
+    blockedBarrel_ = 0;
     lastGoal_ = {};
 
     navigationWorker_.cancel();
@@ -438,6 +440,15 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
             break;
         }
     }
+    if (time_ < barrelEscapeUntil_)
+    {
+        input.moveDirection = barrelEscapeMove_;
+        if (observation.self.grounded && time_ >= nextDodgeJump_)
+        {
+            input.jump = true;
+            nextDodgeJump_ = time_ + .9f;
+        }
+    }
     if (input.shoot &&
         (ballisticWeapon(observation.self.weapon.kind) || observation.self.weapon.kind == WeaponKind::Beam ||
          observation.self.weapon.kind == WeaponKind::Electric))
@@ -484,13 +495,36 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
             const auto blast = blastEffect(center, firing, arena_, 0, 150, 70);
             const int harm =
                 healthDamage(blast.damage, shot.power, observation.self, WeaponKind::GrenadeLauncher);
-            if (harm > 0 && observation.self.health - harm < 40)
+            if (blockedBarrel_ != first->id)
+            {
+                blockedBarrel_ = first->id;
+                barrelBlockedAt_ = time_;
+            }
+            // After a real attempt to escape, a healthy bot can trade bounded HP
+            // to remove the obstruction. Never turn a safety check into a deadlock.
+            const bool canBreakThrough = time_ - barrelBlockedAt_ >= 1.5f &&
+                                         observation.self.health - harm >= 25 &&
+                                         observation.self.burning <= 0;
+            if (harm > 0 && observation.self.health - harm < 40 && !canBreakThrough)
             {
                 input.shoot = input.triggerHeld = false;
+                // Cancelling the shot alone can pin a bot beside the same barrel
+                // forever. Carry out a bounded escape before resuming the route.
+                barrelEscapeUntil_ = time_ + .6f;
+                barrelEscapeMove_ =
+                    observation.self.position.x + observation.self.size.x / 2 >= center.x ? 1.f : -1.f;
+                input.moveDirection = barrelEscapeMove_;
+                if (observation.self.grounded && time_ >= nextDodgeJump_)
+                {
+                    input.jump = true;
+                    nextDodgeJump_ = time_ + .9f;
+                }
                 repositionUntil_ = std::max(repositionUntil_, time_ + .6f);
                 intent_ = BotIntent::Reposition;
             }
         }
+        else
+            blockedBarrel_ = 0;
     }
     useActives(observation, input);
     input.jetpackHeld = input.jetpackHeld || input.jump;

@@ -167,6 +167,8 @@ private:
     std::size_t pathIndex_ = 0;
     int traversalTick_ = -1, avoidFrom_ = -1, avoidTo_ = -1;
     bool leftGround_ = false;
+    float barrelEscapeUntil_ = 0, barrelEscapeMove_ = 0, barrelBlockedAt_ = 0;
+    std::uint64_t blockedBarrel_ = 0;
     float dodgeUntil_ = 0, dodgeMove_ = 0, nextDodgeJump_ = 0;
     std::unordered_set<BulletId> jumpedBullets_;
 };
