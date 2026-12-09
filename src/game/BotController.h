@@ -101,7 +101,8 @@ std::optional<BotAim> botAim(const Player& self, const BotTarget& target, const 
 class BotController
 {
 public:
-    BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed);
+    BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed,
+                  NavigationMode navigationMode = NavigationMode::Background);
     void reset();
 
     BotIntent intent() const

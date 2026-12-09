@@ -1,12 +1,22 @@
 #include "game/BotMatch.h"
+#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 using namespace cubeshot;
 
 namespace
 {
 constexpr float dt = 1.f / 120;
+
+// Virtual match time advances much faster than worker wall time. Route building
+// must finish at the request boundary, independently of the host's scheduler.
+BotMatch acceleratedMatch(MapId map, BotDifficulty difficulty, std::string name, std::uint32_t seed,
+                          MatchRules rules = {})
+{
+    return BotMatch(map, difficulty, std::move(name), seed, rules, NavigationMode::Immediate);
+}
 
 void expect(bool condition, const char* message)
 {
@@ -14,15 +24,45 @@ void expect(bool condition, const char* message)
         throw std::runtime_error(message);
 }
 
+void navigationExecution()
+{
+    Arena arena{{{0, 0}, {640, 480}}, {{{0, 400}, {640, 80}}}, {{20, 352}, {570, 352}}, MapId::Duel};
+    arena.platforms.push_back({{240, 320}, {120, 16}});
+    NavigationWorker worker;
+    auto old = worker.request(arena, {});
+    arena.platforms.push_back({{410, 250}, {120, 16}});
+    auto generation = worker.request(arena, {});
+    BotNavigation expected(arena);
+    // Requests own their geometry, not a reference to the changing world.
+    arena.platforms.clear();
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    std::shared_ptr<const BotNavigation> graph;
+    while (!(graph = worker.take(generation)) && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    expect(generation != old && graph && graph->nodes().size() == expected.nodes().size() &&
+               graph->edges().size() == expected.edges().size(),
+           "Background worker completes the latest generation from an immutable geometry copy");
+    for (std::size_t i = 0; i < graph->nodes().size(); ++i)
+        expect(graph->nodes()[i].position.x == expected.nodes()[i].position.x &&
+                   graph->nodes()[i].position.y == expected.nodes()[i].position.y,
+               "Background routes use the requested geometry");
+    worker.request(Arena::create(MapId::Duel), {});
+    worker.cancel();
+    expect(!worker.take(generation), "Cancellation clears worker results");
+    NavigationWorker immediate(NavigationMode::Immediate);
+    generation = immediate.request(Arena::create(MapId::Duel), {});
+    expect(bool(immediate.take(generation)), "Accelerated simulation receives routes synchronously");
+}
+
 void frameCadence()
 {
-    BotMatch reference(MapId::Duel, BotDifficulty::Medium, "FPS", 42);
+    auto reference = acceleratedMatch(MapId::Duel, BotDifficulty::Medium, "FPS", 42);
     for (int tick = 0; tick < 120 * 8; ++tick)
         reference.update(dt);
     const auto expected = reference.snapshot();
     for (int fps : {30, 60, 240})
     {
-        BotMatch game(MapId::Duel, BotDifficulty::Medium, "FPS", 42);
+        auto game = acceleratedMatch(MapId::Duel, BotDifficulty::Medium, "FPS", 42);
         for (int frame = 0; frame < fps * 8; ++frame)
             game.update(1.f / fps);
         auto actual = game.snapshot();
@@ -46,7 +86,7 @@ void matches()
             continue;
         for (auto difficulty : {BotDifficulty::Easy, BotDifficulty::Medium, BotDifficulty::Hard})
         {
-            BotMatch game(info.id, difficulty, "Проверка", 42);
+            auto game = acceleratedMatch(info.id, difficulty, "Проверка", 42);
             expect(game.snapshot().phase == MatchPhase::Countdown && game.snapshot().map == info.id &&
                        game.snapshot().names[0] == "Проверка" && game.snapshot().names[1] == "Бот",
                    "Autonomous match starts with correct map, names and countdown");
@@ -77,7 +117,7 @@ void matches()
             }
         }
     }
-    BotMatch game(MapId::Duel, BotDifficulty::Medium, "Player", 25, MatchRules{5});
+    auto game = acceleratedMatch(MapId::Duel, BotDifficulty::Medium, "Player", 25, MatchRules{5});
     bool sawSwap = false;
     std::uint32_t lastRound = 0;
     for (int tick = 0; tick < 120 * 240 && game.snapshot().phase != MatchPhase::Finished; ++tick)
@@ -116,8 +156,8 @@ void matches()
     game.update(0);
     game.update(-1);
     expect(game.snapshot().tick == before.tick, "Invalid/nonadvancing timestep leaves match untouched");
-    BotMatch split(MapId::Duel, BotDifficulty::Medium, "Split", 42);
-    BotMatch whole(MapId::Duel, BotDifficulty::Medium, "Whole", 42);
+    auto split = acceleratedMatch(MapId::Duel, BotDifficulty::Medium, "Split", 42);
+    auto whole = acceleratedMatch(MapId::Duel, BotDifficulty::Medium, "Whole", 42);
     for (int i = 0; i < 120; ++i)
         whole.update(dt);
     for (int i = 0; i < 240; ++i)
@@ -142,6 +182,7 @@ int main()
 {
     try
     {
+        navigationExecution();
         matches();
         frameCadence();
         std::cout << "Autonomous bot matches passed\n";

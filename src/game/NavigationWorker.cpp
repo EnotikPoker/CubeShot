@@ -2,7 +2,11 @@
 
 namespace cubeshot
 {
-NavigationWorker::NavigationWorker() : thread_([this] { run(); }) {}
+NavigationWorker::NavigationWorker(NavigationMode mode) : mode_(mode)
+{
+    if (mode_ == NavigationMode::Background)
+        thread_ = std::thread([this] { run(); });
+}
 
 NavigationWorker::~NavigationWorker()
 {
@@ -13,7 +17,8 @@ NavigationWorker::~NavigationWorker()
             cancel_->store(true);
     }
     wake_.notify_one();
-    thread_.join();
+    if (thread_.joinable())
+        thread_.join();
 }
 
 void NavigationWorker::cancel()
@@ -32,6 +37,12 @@ std::uint64_t NavigationWorker::request(Arena arena, Abilities abilities)
     if (cancel_)
         cancel_->store(true);
     cancel_ = std::make_shared<std::atomic_bool>(false);
+    if (mode_ == NavigationMode::Immediate)
+    {
+        result_ = std::make_shared<const BotNavigation>(arena, abilities, cancel_);
+        resultGeneration_ = ++next_;
+        return next_;
+    }
     pending_ = Job{std::move(arena), abilities, ++next_, cancel_};
     wake_.notify_one();
     return next_;

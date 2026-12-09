@@ -16,9 +16,9 @@ Arena botArena(MapId map)
 } // namespace
 
 BotMatch::BotMatch(MapId map, BotDifficulty difficulty, std::string nickname, std::uint32_t seed,
-                   MatchRules rules)
-    : upgradeRandom_(seed ^ 0x53a7e1u), match_(false, seed), bot_(botArena(map), difficulty, seed),
-      nickname_(std::move(nickname))
+                   MatchRules rules, NavigationMode navigationMode)
+    : upgradeRandom_(seed ^ 0x53a7e1u), match_(false, seed),
+      bot_(botArena(map), difficulty, seed, navigationMode), nickname_(std::move(nickname))
 {
     match_.connect(1);
     match_.connect(2);

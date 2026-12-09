@@ -11,7 +11,7 @@ class BotMatch
 {
 public:
     BotMatch(MapId map, BotDifficulty difficulty, std::string nickname, std::uint32_t seed,
-             MatchRules rules = {});
+             MatchRules rules = {}, NavigationMode navigationMode = NavigationMode::Background);
     void control(const PlayerInput& input);
     void action(bool jump, bool shoot, Vec2 aim, bool reload = false, unsigned activeMask = 0);
     void clearInput();
