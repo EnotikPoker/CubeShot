@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -33,6 +34,43 @@ def validate_tag(tag):
     subprocess.check_call(["git", "fetch", "--no-tags", "origin",
                            "refs/heads/main:refs/remotes/origin/main"], cwd=ROOT)
     subprocess.check_call(["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"], cwd=ROOT)
+
+
+
+def verified_run(sha):
+    """Reuse only a successful push build of this exact commit in this repository."""
+    repository = os.environ["GITHUB_REPOSITORY"]
+    def api(path):
+        return json.loads(command("gh", "api", f"repos/{repository}/{path}"))
+    runs = api(f"actions/workflows/build.yml/runs?head_sha={sha}&status=success&event=push&per_page=100")
+    expected = {f"CubeShot-Linux-{project_version()}", f"CubeShot-Windows-{project_version()}"}
+    required = {
+        "build (ubuntu-22.04, x64-linux)": "Verify Linux archive on clean Ubuntu 22.04 and 24.04",
+        "build (windows-2022, x64-windows)": "Verify Windows player archive",
+    }
+    for run in runs["workflow_runs"]:
+        if (run["head_sha"] != sha or run["event"] != "push" or
+                run["status"] != "completed" or run["conclusion"] != "success" or
+                run["path"] != ".github/workflows/build.yml"):
+            continue
+        jobs = api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+        by_name = {job["name"]: job for job in jobs}
+        for name, archive_check in required.items():
+            job = by_name.get(name, {})
+            steps = {step["name"]: step["conclusion"] for step in job.get("steps", [])}
+            if (job.get("conclusion") != "success" or
+                    any(steps.get(step) != "success" for step in
+                        ("Build", "Test", "Test packaging and release safeguards", archive_check,
+                         "Upload verified player archive"))):
+                break
+            if name.startswith("build (ubuntu") and steps.get("Build and test without SDL") != "success":
+                break
+        else:
+            artifacts = api(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"]
+            present = {a["name"] for a in artifacts if not a["expired"] and a["size_in_bytes"] > 0}
+            if expected <= present:
+                return str(run["id"])
+    return ""
 
 
 def payload_metadata(archive):
@@ -82,6 +120,7 @@ def main():
     sub = parser.add_subparsers(dest="operation", required=True)
     sub.add_parser("version")
     sub.add_parser("validate-tag").add_argument("tag")
+    sub.add_parser("verified-run").add_argument("sha")
     sub.add_parser("checksums").add_argument("directory", type=Path)
     publication = sub.add_parser("publish")
     publication.add_argument("directory", type=Path)
@@ -91,6 +130,8 @@ def main():
         print(project_version())
     elif args.operation == "validate-tag":
         validate_tag(args.tag)
+    elif args.operation == "verified-run":
+        print("run_id=" + verified_run(args.sha))
     elif args.operation == "checksums":
         checksums(args.directory.resolve())
     else:

@@ -82,6 +82,102 @@ void fireEscape()
     expect(std::isfinite(p.position.y), "Fire avoidance uses normal grounded/jump physics");
 }
 
+void staticHazardWithoutGunfire()
+{
+    auto arena = flat(100, 600);
+    arena.hazards.push_back({{{584, 437}, {96, 3}}, true});
+    World world(arena, 2);
+    BotController bot(arena, BotDifficulty::Medium, 42);
+    auto input = bot.update(observeBot(world, 2, 1), dt);
+    expect(input.jump,
+           "Static heat is an immediate danger even without bullets, fire particles or a perceived opponent");
+    world.requestAction(2, input.jump, false, input.aimDirection);
+    world.setPlayerInput(2, input);
+    world.update(dt);
+    bool held = false;
+    for (unsigned n = 0; n < 120; ++n)
+        tick(world, bot, held);
+    expect(world.players()[1].health >= 95 && world.players()[1].alive(),
+           "Bot escapes a damaging floor using actual jump physics rather than taking continuous damage");
+    World tiny(arena, 2);
+    Abilities small;
+    small.add(AbilityKind::SmallBody);
+    tiny.setAbilities(2, small);
+    BotController smallBot(arena, BotDifficulty::Medium, 42);
+    expect(smallBot.update(observeBot(tiny, 2, 1), dt).jump,
+           "A half-size bot detects floor danger at its real feet, not 24 pixels below them");
+    World quiet(flat(100, 600), 2);
+    BotController idle(quiet.arena(), BotDifficulty::Medium, 42);
+    expect(!idle.update(observeBot(quiet, 2, 1), dt).jump,
+           "Environmental escape does not introduce jumps on safe ground");
+}
+
+void nearbyBarrelSafety()
+{
+    auto arena = flat(100, 600);
+    World world(arena, 2);
+    WorldEntity barrel;
+    barrel.id = 999;
+    barrel.position = {550, 412};
+    barrel.size = {24, 28};
+    barrel.life = -1;
+    const_cast<std::vector<WorldEntity>&>(world.entities()).push_back(barrel);
+    world.setHealth(2, 50);
+    BotController bot(arena, BotDifficulty::Medium, 42);
+    bool held = false;
+    for (unsigned n = 0; n < 120; ++n)
+        tick(world, bot, held);
+    expect(world.players()[1].health == 50,
+           "Bot checks the first barrel in its firing line and repositions instead of killing itself");
+    World stationary(arena, 2);
+    const_cast<std::vector<WorldEntity>&>(stationary.entities()).push_back(barrel);
+    stationary.setHealth(2, 50);
+    BotController escape(arena, BotDifficulty::Hard, 42);
+    auto frozen = observeBot(stationary, 2, 1);
+    bool movedAway = false;
+    for (unsigned n = 0; n < 120; ++n)
+    {
+        auto input = escape.update(frozen, dt);
+        movedAway = movedAway || (input.moveDirection > 0 && input.jump);
+    }
+    expect(movedAway,
+           "Cancelling an unsafe barrel shot also commands an escape, rather than pinning the bot");
+    World healthy(arena, 2);
+    const_cast<std::vector<WorldEntity>&>(healthy.entities()).push_back(barrel);
+    BotController determined(arena, BotDifficulty::Hard, 42);
+    const auto blocked = observeBot(healthy, 2, 1);
+    bool brokeThrough = false;
+    for (unsigned n = 0; n < 120 * 4; ++n)
+        brokeThrough = determined.update(blocked, dt).shoot || brokeThrough;
+    expect(brokeThrough,
+           "A healthy bot eventually clears a persistent barrel without accepting lethal self damage");
+    auto frontArena = flat(530, 600);
+    World front(frontArena, 2);
+    barrel.position = {480, 412};
+    const_cast<std::vector<WorldEntity>&>(front.entities()).push_back(barrel);
+    front.setHealth(2, 20);
+    BotController shooter(frontArena, BotDifficulty::Medium, 42);
+    bool fired = false;
+    auto observation = observeBot(front, 2, 1);
+    for (unsigned n = 0; n < 120; ++n)
+        fired = shooter.update(observation, dt).shoot || fired;
+    expect(fired, "A target before the barrel absorbs the bullet and must not prevent firing");
+    World falling(arena, 2);
+    barrel.position = {590, 412};
+    const_cast<std::vector<WorldEntity>&>(falling.entities()).push_back(barrel);
+    auto& body = const_cast<Player&>(falling.players()[1]);
+    body.position = {600, 380};
+    body.velocity = {0, 600};
+    body.grounded = false;
+    body.health = 50;
+    BotController fallingBot(arena, BotDifficulty::Medium, 42);
+    observation = observeBot(falling, 2, 1);
+    bool unsafe = false;
+    for (unsigned n = 0; n < 120; ++n)
+        unsafe = fallingBot.update(observation, dt).shoot || unsafe;
+    expect(!unsafe, "Barrel safety projects the falling body before spawning the shot");
+}
+
 void enemyMeleeSpacing()
 {
     auto simulate = [](WeaponKind kind)
@@ -311,6 +407,8 @@ int main()
     {
         knowledgeAndMatrix();
         fireEscape();
+        staticHazardWithoutGunfire();
+        nearbyBarrelSafety();
         enemyMeleeSpacing();
         enemyFirearmSpacing();
         movingMelee();

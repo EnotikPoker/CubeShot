@@ -14,10 +14,12 @@ namespace cubeshot
 {
 using namespace botdetail;
 
-BotController::BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed)
-    : mobility_(arena, difficulty == BotDifficulty::Hard), mobile_(difficulty != BotDifficulty::Easy),
-      hard_(difficulty == BotDifficulty::Hard), arena_(std::move(arena)), tuning_(botTuning(difficulty)),
-      random_(seed), navigation_(BotNavigation::forArena(arena_))
+BotController::BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed,
+                             NavigationMode navigationMode)
+    : navigationWorker_(navigationMode), mobility_(arena, difficulty == BotDifficulty::Hard),
+      mobile_(difficulty != BotDifficulty::Easy), hard_(difficulty == BotDifficulty::Hard),
+      arena_(std::move(arena)), tuning_(botTuning(difficulty)), random_(seed),
+      navigation_(BotNavigation::forArena(arena_))
 {
     reset();
 }
@@ -35,6 +37,8 @@ void BotController::reset()
     progressShields_ = 0;
     progressTerrain_ = 0;
     repositionUntil_ = 0;
+    barrelEscapeUntil_ = barrelEscapeMove_ = barrelBlockedAt_ = 0;
+    blockedBarrel_ = 0;
     lastGoal_ = {};
 
     navigationWorker_.cancel();
@@ -437,6 +441,92 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
             input.triggerHeld = observation.self.weapon.automatic();
             break;
         }
+    }
+    if (time_ < barrelEscapeUntil_)
+    {
+        input.moveDirection = barrelEscapeMove_;
+        if (observation.self.grounded && time_ >= nextDodgeJump_)
+        {
+            input.jump = true;
+            nextDodgeJump_ = time_ + .9f;
+        }
+    }
+    if (input.shoot &&
+        (ballisticWeapon(observation.self.weapon.kind) || observation.self.weapon.kind == WeaponKind::Beam ||
+         observation.self.weapon.kind == WeaponKind::Electric))
+    {
+        // Shots can hit a barrel before their intended target. Check the first
+        // obstruction using delayed observations, and keep a safe HP reserve.
+        // World moves bodies before spawning the shot. Project that step too:
+        // a falling player can bring the muzzle into a barrel during this tick.
+        Player firing = observation.self;
+        auto movement = input;
+        movement.jump = movement.shoot = movement.triggerHeld = movement.reload = false;
+        movement.activeQ = movement.activeE = false;
+        movement.jetpackHeld = movement.jetpackHeld || input.jump;
+        firing.applyInput(movement);
+        firing.requestAction(input.jump, false, input.aimDirection);
+        firing.update(dt, arena_);
+        const auto from = firing.weaponOrigin();
+        const Vec2 to{from.x + input.aimDirection.x * 300, from.y + input.aimDirection.y * 300};
+        const auto shot = firing.shotPrototype(input.aimDirection);
+        float nearest = terrainHit(from, to, arena_, shot.collisionRadius);
+        const WorldEntity* first = nullptr;
+        for (const auto& e : perceived_.entities)
+            if (e.health > 0 && !(e.attack.shooterId == observation.self.id && e.arm > 0 &&
+                                  e.kind != EntityKind::Screen && e.kind != EntityKind::Barrel))
+                if (auto hit = collision::segmentHit(from, to, e.bounds(), shot.collisionRadius);
+                    hit && *hit < nearest)
+                {
+                    nearest = *hit;
+                    first = &e;
+                }
+        if (first && first->kind == EntityKind::Barrel && perceived_.target)
+        {
+            const auto target = predictBotTarget(*perceived_.target, perceived_.self,
+                                                 std::max(0.f, time_ - perceived_.time), arena_);
+            if (auto hit = hitPolygon({from.x - target.position.x, from.y - target.position.y},
+                                      {to.x - target.position.x, to.y - target.position.y},
+                                      target.bodyContour(), shot.collisionRadius);
+                hit && *hit < nearest)
+                first = nullptr; // The target absorbs the shot before it reaches the barrel.
+        }
+        if (first && first->kind == EntityKind::Barrel)
+        {
+            const Vec2 center{first->position.x + first->size.x / 2, first->position.y + first->size.y / 2};
+            const auto blast = blastEffect(center, firing, arena_, 0, 150, 70);
+            const int harm =
+                healthDamage(blast.damage, shot.power, observation.self, WeaponKind::GrenadeLauncher);
+            if (blockedBarrel_ != first->id)
+            {
+                blockedBarrel_ = first->id;
+                barrelBlockedAt_ = time_;
+            }
+            // After a real attempt to escape, a healthy bot can trade bounded HP
+            // to remove the obstruction. Never turn a safety check into a deadlock.
+            const bool canBreakThrough = time_ - barrelBlockedAt_ >= 1.5f &&
+                                         observation.self.health - harm >= 25 &&
+                                         observation.self.burning <= 0;
+            if (harm > 0 && observation.self.health - harm < 40 && !canBreakThrough)
+            {
+                input.shoot = input.triggerHeld = false;
+                // Cancelling the shot alone can pin a bot beside the same barrel
+                // forever. Carry out a bounded escape before resuming the route.
+                barrelEscapeUntil_ = time_ + .6f;
+                barrelEscapeMove_ =
+                    observation.self.position.x + observation.self.size.x / 2 >= center.x ? 1.f : -1.f;
+                input.moveDirection = barrelEscapeMove_;
+                if (observation.self.grounded && time_ >= nextDodgeJump_)
+                {
+                    input.jump = true;
+                    nextDodgeJump_ = time_ + .9f;
+                }
+                repositionUntil_ = std::max(repositionUntil_, time_ + .6f);
+                intent_ = BotIntent::Reposition;
+            }
+        }
+        else
+            blockedBarrel_ = 0;
     }
     useActives(observation, input);
     input.jetpackHeld = input.jetpackHeld || input.jump;
