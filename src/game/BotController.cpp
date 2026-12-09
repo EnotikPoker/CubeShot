@@ -14,10 +14,12 @@ namespace cubeshot
 {
 using namespace botdetail;
 
-BotController::BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed)
-    : mobility_(arena, difficulty == BotDifficulty::Hard), mobile_(difficulty != BotDifficulty::Easy),
-      hard_(difficulty == BotDifficulty::Hard), arena_(std::move(arena)), tuning_(botTuning(difficulty)),
-      random_(seed), navigation_(BotNavigation::forArena(arena_))
+BotController::BotController(Arena arena, BotDifficulty difficulty, std::uint32_t seed,
+                             NavigationMode navigationMode)
+    : navigationWorker_(navigationMode), mobility_(arena, difficulty == BotDifficulty::Hard),
+      mobile_(difficulty != BotDifficulty::Easy), hard_(difficulty == BotDifficulty::Hard),
+      arena_(std::move(arena)), tuning_(botTuning(difficulty)), random_(seed),
+      navigation_(BotNavigation::forArena(arena_))
 {
     reset();
 }

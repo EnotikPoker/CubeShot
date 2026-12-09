@@ -10,7 +10,10 @@ namespace cubeshot
 class BotRoster
 {
 public:
-    explicit BotRoster(unsigned seed = 42) : seed_(seed) {}
+    explicit BotRoster(unsigned seed = 42, NavigationMode navigationMode = NavigationMode::Background)
+        : seed_(seed), navigationMode_(navigationMode)
+    {
+    }
 
     void step(Match& match, float dt);
     void reset();
@@ -33,5 +36,6 @@ private:
 
     std::array<Actor, maxPlayers> actors_;
     unsigned seed_;
+    NavigationMode navigationMode_;
 };
 } // namespace cubeshot

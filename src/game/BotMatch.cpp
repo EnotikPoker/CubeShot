@@ -17,8 +17,8 @@ Arena botArena(MapId map)
 
 BotMatch::BotMatch(MapId map, BotDifficulty difficulty, std::string nickname, std::uint32_t seed,
                    MatchRules rules, std::array<unsigned, maxPlayers> difficulties,
-                   std::array<TeamId, maxPlayers> teams)
-    : match_(false, seed), roster_(seed), nickname_(std::move(nickname))
+                   std::array<TeamId, maxPlayers> teams, NavigationMode navigationMode)
+    : match_(false, seed), roster_(seed, navigationMode), nickname_(std::move(nickname))
 {
     if (!validMap(map) || !rules.valid())
         throw std::invalid_argument("Invalid bot match setup");

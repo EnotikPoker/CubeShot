@@ -27,7 +27,7 @@ void BotRoster::step(Match& match, float dt)
             a = Actor{};
             a.difficulty = state.botDifficulty[i];
             a.controller = std::make_unique<BotController>(match.world().arena(), BotDifficulty(a.difficulty),
-                                                           seed_ + i * 7919);
+                                                           seed_ + i * 7919, navigationMode_);
         }
         if (a.observed && a.round == state.round && a.life == self.lifeRevision)
         {
