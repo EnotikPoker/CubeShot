@@ -37,6 +37,10 @@ Service::~Service() = default;
 
 void Service::poll()
 {
+    impl_->reservations->expire();
+    const auto& rooms = impl_->pool->rooms();
+    for (unsigned i = 0; i < rooms.size(); ++i)
+        rooms[i].server->setReservedSlots(impl_->reservations->occupied(i));
     impl_->pool->poll();
     impl_->api->poll();
 }

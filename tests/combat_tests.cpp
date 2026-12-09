@@ -131,7 +131,7 @@ void bodies()
 
 void maps()
 {
-    expect(mapCatalog().size() == 20, "Nine new maps and two legacy arenas");
+    expect(mapCatalog().size() == 22, "Nine new maps and two legacy arenas");
     for (const auto& info : mapCatalog())
     {
         auto a = Arena::create(info.id, true);
@@ -159,13 +159,14 @@ void maps()
                "Duel spawn positions are symmetric");
         if (info.id == MapId::Duel)
             continue;
-        const unsigned size = unsigned(info.id) >= unsigned(MapId::LabSectors)
-                                  ? ((info.id == MapId::LabSectors || info.id == MapId::DocksLoading) ? 0
-                                     : (info.id == MapId::LabReactor || info.id == MapId::Mine)       ? 2
-                                                                                                      : 1)
-                              : static_cast<unsigned>(info.id) >= 11
-                                  ? static_cast<unsigned>(info.id) - 11
-                                  : (static_cast<unsigned>(info.id) - 1) % 3;
+        const unsigned size =
+            unsigned(info.id) >= unsigned(MapId::LabSectors)
+                ? ((info.id == MapId::LabSectors || info.id == MapId::DocksLoading) ? 0
+                   : (info.id == MapId::LabReactor || info.id == MapId::Mine || info.id == MapId::Terraces)
+                       ? 2
+                       : 1)
+            : static_cast<unsigned>(info.id) >= 11 ? static_cast<unsigned>(info.id) - 11
+                                                   : (static_cast<unsigned>(info.id) - 1) % 3;
         expect(near(a.bounds.size.x, size == 0   ? 960
                                      : size == 1 ? 1280
                                                  : 1600),
@@ -238,9 +239,10 @@ void selectionAndEvents()
     Match lan;
     lan.connect(1);
     lan.connect(2);
-    expect(!lan.selectMap(2, MapId::FactorySmall, 0), "Only LAN host chooses map");
+    expect(!lan.selectMap(2, MapId::FactorySmall, lan.snapshot().selectionRevision),
+           "Only LAN host chooses map");
     lan.setReady(2, true);
-    expect(lan.selectMap(1, MapId::NatureLarge, 0) && !lan.snapshot().ready[1],
+    expect(lan.selectMap(1, MapId::NatureLarge, lan.snapshot().selectionRevision) && !lan.snapshot().ready[1],
            "Map change resets readiness");
     expect(!lan.selectMap(1, MapId::Duel, 0), "Stale map revision rejected");
     lan.setReady(1, true);
@@ -254,7 +256,7 @@ void selectionAndEvents()
     online.setReady(1, true);
     online.setReady(2, true);
     expect(online.phase() == MatchPhase::Lobby, "Voting required before ready");
-    expect(online.selectMap(1, MapId::RuinsMedium, 0), "First online vote");
+    expect(online.selectMap(1, MapId::RuinsMedium, online.snapshot().selectionRevision), "First online vote");
     expect(online.selectMap(2, MapId::FactoryLarge, online.snapshot().selectionRevision),
            "Second online vote");
     online.setReady(1, true);

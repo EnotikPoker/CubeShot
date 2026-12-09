@@ -181,7 +181,28 @@ void testLanNavigation()
     expect(menu.screen() == Screen::Paused, "Snapshots do not close personal overlay");
     m.disconnect(1);
     menu.networkState(m.snapshot(), 2);
-    expect(menu.screen() == Screen::Lobby && !menu.message().empty(), "Disconnect exits overlay to lobby");
+    expect(menu.screen() == Screen::Paused && m.snapshot().slots[0] == SlotKind::Bot,
+           "Disconnect preserves the personal overlay and hands the prepared opponent to a bot");
+}
+
+void testFullRoomFormatSwitch()
+{
+    Match match;
+    match.connect(1);
+    MatchRules rules;
+    rules.format = MatchFormat::Teams;
+    rules.participants = 4;
+    expect(match.selectRules(1, rules, match.snapshot().selectionRevision), "Prepare full team lobby");
+    for (unsigned id = 2; id <= 4; ++id)
+        match.connect(id);
+    Menu menu;
+    menu.networkState(match.snapshot(), 1);
+    menu.moveSelection(6);
+    expect(menu.activate() == MenuAction::SelectRules, "Full-room format button sends a rule choice");
+    expect(menu.matchRules().format == MatchFormat::FreeForAll && menu.matchRules().participants == 4,
+           "Full team room skips formats that would discard human players");
+    expect(match.selectRules(1, menu.matchRules(), match.snapshot().selectionRevision),
+           "Full room can switch to FFA without kicking participants");
 }
 
 void testOnlineNavigation()
@@ -199,7 +220,7 @@ void testOnlineNavigation()
     menu.moveSelection(1);
     expect(menu.activate() == MenuAction::None && !menu.message().empty(), "Occupied server is disabled");
     menu.escape();
-    expect(menu.buttons().size() == 3, "Nickname editor moved out of online menu");
+    expect(menu.buttons().size() == 5, "Online menu includes format and mode filters");
     Match m;
     m.connect(1);
     m.connect(2);
@@ -487,6 +508,7 @@ int main()
         testNavigation();
         testLanNavigation();
         testOnlineNavigation();
+        testFullRoomFormatSwitch();
         testMouseClicks();
         testHeldInput();
         testMenuRendering();

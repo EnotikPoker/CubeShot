@@ -158,25 +158,23 @@ void onlineConnectionLifecycle()
            "Reservation and handshake keep the same original nickname despite profile edits");
     expect(host.connection.session()->playerId() != guest.connection.session()->playerId(),
            "Controllers receive distinct player slots");
-    host.menu.setSelectedMap(MapId::Duel);
-    guest.menu.setSelectedMap(MapId::Duel);
-    host.handle(MenuAction::SelectMap);
-    guest.handle(MenuAction::SelectMap);
+    auto* owner =
+        host.connection.session()->playerId() == host.connection.session()->snapshot()->host ? &host : &guest;
+    owner->menu.setSelectedMap(MapId::FactorySmall);
+    owner->handle(MenuAction::SelectMap);
     until(
         tick,
         [&]
         {
-            const auto& a = *host.connection.session()->snapshot();
-            const auto& b = *guest.connection.session()->snapshot();
-            return a.votes[0] >= 0 && a.votes[1] >= 0 && b.votes[0] >= 0 && b.votes[1] >= 0;
+            return host.connection.session()->snapshot()->map == MapId::FactorySmall &&
+                   guest.connection.session()->snapshot()->map == MapId::FactorySmall;
         },
-        "Both controllers submit map votes");
+        "Room owner selects map for both controllers");
     host.handle(MenuAction::ToggleReady);
     guest.handle(MenuAction::ToggleReady);
     until(
         tick,
-        [&]
-        {
+        [&] {
             return host.connection.session()->snapshot()->phase == MatchPhase::Countdown &&
                    guest.menu.playing();
         },
@@ -187,11 +185,11 @@ void onlineConnectionLifecycle()
     expect(!guest.connection.session() && guest.menu.screen() == Screen::OnlineBrowser,
            "Leaving an online match closes the connection and opens online browser");
     until(
-        tick, [&] { return host.connection.session()->snapshot()->phase == MatchPhase::Lobby; },
-        "Server returns to lobby while settings remain open");
+        tick, [&] { return host.connection.session()->snapshot()->slots[1 - hostSlot] == SlotKind::Bot; },
+        "Server keeps countdown with a bot while settings remain open");
     expect(host.menu.screen() == Screen::Settings, "Peer leaving must not discard settings draft");
     host.menu.closeSettings();
-    expect(host.menu.screen() == Screen::Lobby, "Closing settings returns to the current lobby");
+    expect(host.menu.screen() == Screen::Paused, "Closing settings returns to the continuing match");
     host.menu.open(Screen::Main);
     host.handle(MenuAction::LeaveRoom);
     expect(!host.connection.session() && host.menu.screen() == Screen::Main,

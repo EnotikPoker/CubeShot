@@ -88,7 +88,7 @@ void armory()
            "Other player independently keeps pistol");
     advance(m, 240);
     expect(m.phase() == MatchPhase::Armory, "Result remains visible before countdown begins");
-    advance(m, 90);
+    advance(m, unsigned((Match::spinSeconds - 2.5f) * 120) + 2);
     state = m.snapshot();
     expect(state.phase == MatchPhase::Countdown && state.round == death.round + 1 &&
                state.loadout[0] == rolled && state.players[0].weapon.kind == rolled &&
@@ -100,9 +100,9 @@ void armory()
     expect(!m.chooseWeapon(2, true, state.round, state.selectionRevision),
            "Roulette cannot run outside intermission");
     m.disconnect(2);
-    expect(m.snapshot().phase == MatchPhase::Lobby && m.snapshot().loadout[0] == WeaponKind::Pistol &&
-               m.snapshot().pieces.empty(),
-           "Disconnect clears weapon selection and physical remains");
+    expect(m.snapshot().phase == MatchPhase::Countdown && m.snapshot().loadout[0] == rolled &&
+               m.snapshot().slots[1] == SlotKind::Bot && m.snapshot().pieces.empty(),
+           "Disconnect during countdown preserves the chosen weapons for bot replacement");
     std::set<WeaponKind> outcomes;
     for (unsigned seed = 1; seed <= 80; ++seed)
     {

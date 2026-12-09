@@ -15,7 +15,8 @@ constexpr float dt = 1.f / 120;
 BotMatch acceleratedMatch(MapId map, BotDifficulty difficulty, std::string name, std::uint32_t seed,
                           MatchRules rules = {})
 {
-    return BotMatch(map, difficulty, std::move(name), seed, rules, NavigationMode::Immediate);
+    return BotMatch(map, difficulty, std::move(name), seed, rules, {{~0u, ~0u, ~0u, ~0u}}, {{1, 2, 1, 2}},
+                    NavigationMode::Immediate);
 }
 
 void expect(bool condition, const char* message)

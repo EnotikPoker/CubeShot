@@ -86,12 +86,16 @@ void rules()
     advance(m, 400);
     expect(m.phase() == MatchPhase::Lobby, "One player cannot start");
     m.connect(2);
+    expect(!m.snapshot().ready[0], "Composition change resets human readiness");
+    m.setReady(1, true);
     m.setReady(2, true);
     expect(m.phase() == MatchPhase::Countdown, "Both ready start countdown");
     advance(m, 120);
     m.disconnect(2);
-    expect(m.phase() == MatchPhase::Lobby && m.snapshot().remaining == 0 && !m.snapshot().ready[0],
-           "Disconnect cancels countdown");
+    expect(m.phase() == MatchPhase::Countdown && m.snapshot().slots[1] == SlotKind::Bot &&
+               m.snapshot().remaining > 0,
+           "Disconnect during countdown transfers the prepared body to a bot");
+    m = Match{};
     ready(m);
     expect(m.phase() == MatchPhase::Round, "Countdown lasts three seconds");
     const auto firstRound = m.round();
@@ -123,9 +127,9 @@ void rules()
     expect(m.phase() == MatchPhase::Countdown && m.snapshot().score[0] == 0, "Rematch resets score");
     advance(m, 360);
     m.disconnect(1, AbortReason::PeerTimeout);
-    expect(m.phase() == MatchPhase::Lobby && m.snapshot().score[0] == 0 && m.snapshot().score[1] == 0 &&
-               m.snapshot().aborted == AbortReason::PeerTimeout,
-           "Disconnect aborts without winner");
+    expect(m.phase() == MatchPhase::Round && m.snapshot().slots[0] == SlotKind::Bot &&
+               m.snapshot().score[0] == 0,
+           "Disconnected combat participant keeps its state under bot control");
 }
 
 void mapChangeAfterMatch()
@@ -137,7 +141,7 @@ void mapChangeAfterMatch()
         m.connect(2);
         if (voting)
         {
-            m.selectMap(1, MapId::Duel, 0);
+            m.selectMap(1, MapId::Duel, m.snapshot().selectionRevision);
             m.selectMap(2, MapId::Duel, m.snapshot().selectionRevision);
         }
         m.selectRules(1, {5}, m.snapshot().selectionRevision);
@@ -218,11 +222,8 @@ void actionsAndDraw()
            "Shot uses aim at press, even if control arrives afterward");
     const auto oldId = captured.world().bullets()[0].id;
     captured.disconnect(2);
-    ready(captured);
-    approach(captured);
-    captured.action(1, captured.round(), 1, false, true, {1, 0});
-    advance(captured, 1);
-    expect(captured.world().bullets()[0].id > oldId, "Bullet IDs survive round resets");
+    expect(captured.snapshot().slots[1] == SlotKind::Bot && captured.world().bullets()[0].id == oldId,
+           "Replacement preserves in-flight bullets and their IDs");
 }
 } // namespace
 
