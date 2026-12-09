@@ -2,8 +2,31 @@ name: Build and test
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 jobs:
+  verified-build:
+    name: Find verified archives for release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Validate tag and main ancestry
+        run: python3 tools/release_assets.py validate-tag "$GITHUB_REF_NAME"
+      - name: Find exact successful push build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_assets.py verified-run "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
   build:
+    needs: verified-build
+    if: always() && (needs.verified-build.result == 'skipped' || (needs.verified-build.result == 'success' && needs.verified-build.outputs.run_id == ''))
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +98,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/cubeshot-vcpkg-cache
-          key: ${{ runner.os }}-vcpkg-e4563094-v1-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlays/**') }}
+          key: ${{ runner.os }}-vcpkg-e4563094-v1-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/vcpkg-ports/**') }}
           restore-keys: |
             ${{ runner.os }}-vcpkg-e4563094-v1-
       - name: Configure
@@ -158,8 +181,8 @@ jobs:
 
   release:
     name: Publish verified release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verified-build, build]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.verified-build.result == 'success' && (needs.build.result == 'success' || needs.verified-build.outputs.run_id != '')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -179,8 +202,10 @@ jobs:
       - name: Download verified archives
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN_ID: ${{ needs.verified-build.outputs.run_id }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir build/release-downloads
+          source_run="${VERIFIED_RUN_ID:-$GITHUB_RUN_ID}"
+          gh run download "$source_run" --dir build/release-downloads
           mkdir -p build/release-assets
           find build/release-downloads -type f \( -name 'CubeShot-windows-x64.zip' -o -name 'CubeShot-linux-x64.tar.gz' \) -exec cp {} build/release-assets/ \;
       - name: Check versions and calculate SHA256
