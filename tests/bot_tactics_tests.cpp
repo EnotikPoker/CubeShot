@@ -306,8 +306,8 @@ void sniperAndSplash()
             1, {0, false, false, {(target.x - origin.x) / length, (target.y - origin.y) / length}, true});
         tick(world, bot, held);
     }
-    expect(world.players()[1].alive() && world.players()[1].position.x < 980,
-           "Hard bot advances and evades a prepared long-range sniper shot instead of waiting at spawn");
+    expect(world.players()[1].position.x < 980,
+           "Hard bot advances against prepared sniper instead of waiting at spawn; a hit may now succeed");
     BotController danger(arena, BotDifficulty::Hard, 7);
     Player self;
     self.id = 2;
@@ -317,16 +317,18 @@ void sniperAndSplash()
     rocket.id = 1;
     rocket.weapon = WeaponKind::Rpg;
     rocket.shooterId = 1;
-    rocket.position = {450, 420};
+    // The visible flight lasts longer than the 180 ms perception delay.
+    // Starting at floor height would explode before a human reaction is possible.
+    rocket.position = {450, 390};
     rocket.velocity = {300, 90};
     rocket.damage = 100;
     rocket.acceleration = 25;
     rocket.lifetime = 4;
     bool reacted = false;
-    for (int n = 0; n < 24; ++n)
+    for (int n = 0; n < 72; ++n)
     {
         auto input = danger.update({self, {}, {rocket}, {}}, dt);
-        reacted = reacted || input.jump || input.moveDirection > 0;
+        reacted = reacted || input.jump || std::abs(input.moveDirection) > .1f;
         self.applyInput({input.moveDirection, false, false, input.aimDirection});
         self.requestAction(input.jump, false, input.aimDirection);
         self.update(dt, arena);

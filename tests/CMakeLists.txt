@@ -5,10 +5,8 @@ add_test(NAME game COMMAND cubeshot_game_tests)
 if(CUBESHOT_BUILD_CLIENT)
     add_executable(cubeshot_renderer_tests
         renderer_tests.cpp
-        ../src/client/SceneRenderer.cpp
-        ../src/client/Effects.cpp
     )
-    target_link_libraries(cubeshot_renderer_tests PRIVATE cubeshot_game SDL3::SDL3 cubeshot_visuals)
+    target_link_libraries(cubeshot_renderer_tests PRIVATE cubeshot_game SDL3::SDL3 cubeshot_scene)
     add_test(NAME renderer COMMAND cubeshot_renderer_tests)
 
     add_executable(cubeshot_menu_tests
@@ -16,7 +14,7 @@ if(CUBESHOT_BUILD_CLIENT)
         ../src/client/Menu.cpp
         ../src/client/MenuRenderer.cpp
     )
-    target_link_libraries(cubeshot_menu_tests PRIVATE cubeshot_preferences cubeshot_network)
+    target_link_libraries(cubeshot_menu_tests PRIVATE cubeshot_preferences cubeshot_network cubeshot_scene)
     add_test(NAME menu COMMAND cubeshot_menu_tests)
 endif()
 
@@ -82,9 +80,8 @@ add_executable(cubeshot_combat_tests combat_tests.cpp)
 target_link_libraries(cubeshot_combat_tests PRIVATE cubeshot_network)
 add_test(NAME combat COMMAND cubeshot_combat_tests)
 if(CUBESHOT_BUILD_CLIENT)
-    add_executable(cubeshot_effects_tests effects_tests.cpp
-        ../src/client/Effects.cpp ../src/client/SceneRenderer.cpp)
-    target_link_libraries(cubeshot_effects_tests PRIVATE cubeshot_preferences)
+    add_executable(cubeshot_effects_tests effects_tests.cpp)
+    target_link_libraries(cubeshot_effects_tests PRIVATE cubeshot_preferences cubeshot_scene)
     add_test(NAME effects COMMAND cubeshot_effects_tests)
 endif()
 

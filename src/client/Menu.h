@@ -228,6 +228,7 @@ public:
     std::u32string_view message() const;
     std::vector<MenuButton> buttons() const;
     void moveSelection(int direction);
+    void navigateSelection(int dx, int dy);
     void hover(Vec2 position);
     void press(Vec2 position);
     MenuAction release(Vec2 position);

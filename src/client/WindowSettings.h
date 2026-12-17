@@ -16,6 +16,7 @@ public:
     virtual bool apply(const DisplaySettings& settings, std::string& error) = 0;
     virtual bool settled(const DisplaySettings& settings) const = 0;
     virtual std::vector<WindowSize> availableSizes() const = 0;
+    virtual WindowSize desktopSize() const { return {}; }
 };
 
 class SdlWindowSettings final : public WindowSettings
@@ -26,6 +27,7 @@ public:
     bool apply(const DisplaySettings& settings, std::string& error) override;
     bool settled(const DisplaySettings& settings) const override;
     std::vector<WindowSize> availableSizes() const override;
+    WindowSize desktopSize() const override;
 
 private:
     SDL_Window* window_;

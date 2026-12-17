@@ -189,12 +189,17 @@ void BotController::avoidBullets(const BotObservation& observation, PlayerInput&
             it = jumpedBullets_.erase(it);
         else
             ++it;
+    for (auto it = missedThreats_.begin(); it != missedThreats_.end();)
+        if (!exists(*it))
+            it = missedThreats_.erase(it);
+        else
+            ++it;
     if (time_ < dodgeUntil_)
         return;
     std::vector<Threat> known;
     known.reserve(perceived_.bullets.size());
     for (auto bullet : perceived_.bullets)
-        if (exists(bullet.id) &&
+        if (exists(bullet.id) && !missedThreats_.count(bullet.id) &&
             advanceKnownBullet(bullet, std::max(0.f, time_ - perceived_.time), arena_,
                                perceived_.target ? center(*perceived_.target) : bullet.position))
             known.push_back(predictThreat(bullet, tuning_.dodgeHorizon, arena_,
@@ -243,8 +248,16 @@ void BotController::avoidBullets(const BotObservation& observation, PlayerInput&
         {
             freshThreat = freshThreat || !jumpedBullets_.count(b.id);
         }
-    if (!initialRisk)
+    if (!initialRisk || time_ < nextDodgeDecision_)
         return;
+    nextDodgeDecision_ = time_ + tuning_.dodgeInterval;
+    if (std::uniform_real_distribution<float>(0, 1)(random_) > tuning_.dodgeChance)
+    {
+        // A missed reaction is final for this volley, not a new random roll on every tick.
+        for (const auto& threat : known)
+            missedThreats_.insert(threat.id);
+        return;
+    }
     const bool canJump = observation.self.grounded && time_ >= nextDodgeJump_ &&
                          (freshThreat || hazardCost(observation.self.position) > 0);
     PlayerInput best = input;

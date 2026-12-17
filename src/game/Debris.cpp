@@ -34,7 +34,44 @@ Rect pieceBounds(const PhysicsPiece& p)
     return {{left, top}, {right - left, bottom - top}};
 }
 
-void collide(PhysicsPiece& p, Rect box, float dt)
+float inverseMass(const PhysicsPiece& p)
+{
+    // A whole cube is noticeably heavier than an eye or a small chip.
+    return 1.f / std::clamp(polygonArea(p.outline) / 2304.f, .08f, 4.f);
+}
+
+float inverseInertia(const PhysicsPiece& p)
+{
+    float radiusSquared = 0;
+    for (auto v : p.hull)
+        radiusSquared = std::max(radiusSquared, dot(v, v));
+    return inverseMass(p) / std::max(8.f, radiusSquared * .45f);
+}
+
+void impulseAt(PhysicsPiece& p, Vec2 impulse, Vec2 at)
+{
+    const float inv = inverseMass(p);
+    p.velocity.x += impulse.x * inv;
+    p.velocity.y += impulse.y * inv;
+    p.spin += ((at.x - p.position.x) * impulse.y - (at.y - p.position.y) * impulse.x) * inverseInertia(p);
+    p.spin = std::clamp(p.spin, -10.f, 10.f);
+    p.sleep = 0;
+}
+
+bool supported(const PhysicsPiece& p, const Arena& arena)
+{
+    const auto b = pieceBounds(p);
+    const float bottom = b.position.y + b.size.y;
+    if (std::abs(bottom - arena.bounds.position.y - arena.bounds.size.y) < 1.5f)
+        return true;
+    for (const auto& box : arena.platforms)
+        if (std::abs(bottom - box.position.y) < 1.5f &&
+            b.position.x + b.size.x > box.position.x && b.position.x < box.position.x + box.size.x)
+            return true;
+    return false;
+}
+
+void collide(PhysicsPiece& p, Rect box)
 {
     if (!collision::overlaps(pieceBounds(p), box))
         return;
@@ -77,80 +114,121 @@ void collide(PhysicsPiece& p, Rect box, float dt)
     }
     p.position.x += normal.x * depth;
     p.position.y += normal.y * depth;
-    float speed = dot(p.velocity, normal);
-    if (speed < 0)
+    // The deepest support feature is a corner while tipping, an edge once flat.
+    float lowest = 1e6f;
+    for (auto v : p.hull)
+        lowest = std::min(lowest, dot(rotate(v, p.angle), normal));
+    Vec2 arm{};
+    unsigned contacts = 0;
+    for (auto v : p.hull)
     {
-        p.velocity.x -= 1.08f * speed * normal.x;
-        p.velocity.y -= 1.08f * speed * normal.y;
+        v = rotate(v, p.angle);
+        if (dot(v, normal) < lowest + .35f)
+        {
+            arm.x += v.x;
+            arm.y += v.y;
+            ++contacts;
+        }
     }
-    if (normal.y < -.5f)
+    arm.x /= std::max(1u, contacts);
+    arm.y /= std::max(1u, contacts);
+    const float inv = inverseMass(p), inertia = inverseInertia(p);
+    auto contactVelocity = [&] { return Vec2{p.velocity.x - p.spin * arm.y, p.velocity.y + p.spin * arm.x}; };
+    const float speed = dot(contactVelocity(), normal);
+    if (speed >= 0)
+        return;
+    const float cross = arm.x * normal.y - arm.y * normal.x;
+    const float restitution = speed < -70 ? .06f : 0.f;
+    const float strength = -(1 + restitution) * speed / (inv + cross * cross * inertia);
+    auto apply = [&](Vec2 j)
     {
-        p.velocity.x *= std::pow(p.kind == PieceKind::Eye ? .97f : .84f, dt * 120);
-        if (p.kind == PieceKind::Eye)
-            p.spin = std::clamp(p.velocity.x / 3, -10.f, 10.f);
-        p.spin *= std::pow(.87f, dt * 120);
-        if (std::abs(p.velocity.y) < 18)
-            p.velocity.y = 0;
-    }
+        p.velocity.x += j.x * inv;
+        p.velocity.y += j.y * inv;
+        p.spin += (arm.x * j.y - arm.y * j.x) * inertia;
+    };
+    apply({normal.x * strength, normal.y * strength});
+    const Vec2 tangent{-normal.y, normal.x};
+    const float sideArm = arm.x * tangent.y - arm.y * tangent.x;
+    const float friction = p.kind == PieceKind::Eye ? .08f : .65f;
+    const float lateral = std::clamp(-dot(contactVelocity(), tangent) / (inv + sideArm * sideArm * inertia),
+                                     -strength * friction, strength * friction);
+    apply({tangent.x * lateral, tangent.y * lateral});
 }
 
 void stepPiece(PhysicsPiece& p, float dt, const Arena& arena, const std::vector<Player>& players)
 {
-    if (p.outline.empty())
+    if (p.outline.empty() || !(dt > 0) || !std::isfinite(dt))
         return;
     auto bounds = pieceBounds(p);
     for (const auto& player : players)
         if (player.alive() && std::abs(player.velocity.x) > 1 && collision::overlaps(bounds, player.bounds()))
         {
-            p.velocity.x += (player.velocity.x * .8f - p.velocity.x) * std::min(1.f, dt * 24);
-            p.spin += player.velocity.x * dt * .009f;
-            p.sleep = 0;
+            const float impulse = std::clamp((player.velocity.x * .65f - p.velocity.x) * dt * 10, -70.f, 70.f);
+            const Vec2 foot{std::clamp(player.position.x + player.size.x / 2, bounds.position.x,
+                                       bounds.position.x + bounds.size.x),
+                            std::clamp(player.position.y + player.size.y, bounds.position.y,
+                                       bounds.position.y + bounds.size.y)};
+            impulseAt(p, {impulse, 0}, foot);
         }
     if (p.sleep >= .5f)
-        return;
-    p.velocity.y += Player::gravity * dt;
-    p.velocity.x = std::clamp(p.velocity.x, -650.f, 650.f);
-    p.velocity.y = std::clamp(p.velocity.y, -650.f, 900.f);
-    p.spin = std::clamp(p.spin, -10.f, 10.f);
-    p.position.x += p.velocity.x * dt;
-    p.position.y += p.velocity.y * dt;
-    p.angle = std::remainder(p.angle + p.spin * dt, 6.283185307f);
-    for (int pass = 0; pass < 2; ++pass)
-        for (auto box : arena.platforms)
-            collide(p, box, dt / 2);
-    bounds = pieceBounds(p);
-    const auto& a = arena.bounds;
-    if (bounds.position.x < a.position.x)
     {
-        p.position.x += a.position.x - bounds.position.x;
-        p.velocity.x = std::abs(p.velocity.x) * .1f;
-    }
-    if (bounds.position.x + bounds.size.x > a.position.x + a.size.x)
-    {
-        p.position.x -= bounds.position.x + bounds.size.x - a.position.x - a.size.x;
-        p.velocity.x = -std::abs(p.velocity.x) * .1f;
-    }
-    if (bounds.position.y < a.position.y)
-    {
-        p.position.y += a.position.y - bounds.position.y;
-        p.velocity.y = std::abs(p.velocity.y) * .1f;
-    }
-    if (bounds.position.y + bounds.size.y > a.position.y + a.size.y)
-    {
-        p.position.y -= bounds.position.y + bounds.size.y - a.position.y - a.size.y;
-        p.velocity.y = 0;
-    }
-    if (std::hypot(p.velocity.x, p.velocity.y) < 2 && std::abs(p.spin) < .05f)
-    {
-        p.sleep += dt;
-        if (p.sleep >= .5f)
-        {
-            p.velocity = {};
-            p.spin = 0;
-        }
-    }
-    else
+        if (supported(p, arena))
+            return;
         p.sleep = 0;
+    }
+    float remaining = std::min(dt, .1f);
+    while (remaining > .000001f)
+    {
+        const float speed = std::hypot(p.velocity.x, p.velocity.y) + std::abs(p.spin) * std::hypot(p.size.x, p.size.y);
+        const float travel = std::max(.75f, std::min(p.size.x, p.size.y) * .2f);
+        const float step = std::min(remaining, std::min(1.f / 120, travel / std::max(1.f, speed)));
+        remaining -= step;
+        p.velocity.y += Player::gravity * step;
+        p.velocity.x = std::clamp(p.velocity.x, -650.f, 650.f);
+        p.velocity.y = std::clamp(p.velocity.y, -650.f, 900.f);
+        p.spin = std::clamp(p.spin, -10.f, 10.f);
+        p.position.x += p.velocity.x * step;
+        p.position.y += p.velocity.y * step;
+        p.angle = std::remainder(p.angle + p.spin * step, 6.283185307f);
+        for (int pass = 0; pass < 3; ++pass)
+            for (auto box : arena.solidsNear(pieceBounds(p)))
+                collide(p, box);
+        bounds = pieceBounds(p);
+        const auto& a = arena.bounds;
+        if (bounds.position.x < a.position.x)
+        {
+            p.position.x += a.position.x - bounds.position.x;
+            p.velocity.x = std::max(0.f, p.velocity.x);
+        }
+        if (bounds.position.x + bounds.size.x > a.position.x + a.size.x)
+        {
+            p.position.x -= bounds.position.x + bounds.size.x - a.position.x - a.size.x;
+            p.velocity.x = std::min(0.f, p.velocity.x);
+        }
+        if (bounds.position.y < a.position.y)
+        {
+            p.position.y += a.position.y - bounds.position.y;
+            p.velocity.y = std::max(0.f, p.velocity.y);
+        }
+        if (bounds.position.y + bounds.size.y > a.position.y + a.size.y)
+        {
+            p.position.y -= bounds.position.y + bounds.size.y - a.position.y - a.size.y;
+            p.velocity.y = 0;
+        }
+        p.spin *= std::exp(-.35f * step);
+        if (supported(p, arena) && std::hypot(p.velocity.x, p.velocity.y) < 4 && std::abs(p.spin) < .12f)
+        {
+            p.sleep += step;
+            if (p.sleep >= .5f)
+            {
+                p.velocity = {};
+                p.spin = 0;
+                break;
+            }
+        }
+        else
+            p.sleep = 0;
+    }
 }
 } // namespace
 
@@ -302,8 +380,8 @@ void Debris::spawn(const Player& player, Vec2 velocity, Vec2 impact, WeaponKind 
         v.x -= player.size.x / 2;
         v.y -= player.size.y / 2;
     }
-    p.velocity = {velocity.x * .35f + impact.x * 110, std::min(velocity.y * .2f, 0.f) - 60};
-    p.spin = impact.x * 2.4f;
+    p.velocity = {velocity.x * .8f + impact.x * 38, velocity.y * .8f + impact.y * 28 - 10};
+    p.spin = 0;
     p.fractureSeed = player.lastImpact.seed;
     p.cleanCut = cause == WeaponKind::Katana;
     p.hasEye = true;
@@ -317,6 +395,8 @@ void Debris::spawn(const Player& player, Vec2 velocity, Vec2 impact, WeaponKind 
     p.charred = incendiaryWeapon(cause) || player.surface.charred;
     corpse.cause = cause;
     refreshPiece(p);
+    const auto hitAt = piecePoint(p, p.fractureOrigin);
+    impulseAt(p, {impact.x * 16, impact.y * 16}, hitAt);
     if (cause == WeaponKind::Rpg ||
         ((cause == WeaponKind::Sniper || cause == WeaponKind::Shotgun) && volleyDamage >= 80))
         detachEye(p, {impact.x * 110, impact.y * 75});
@@ -414,9 +494,9 @@ void Debris::split(PhysicsPiece source, unsigned count, Vec2 impulse)
         p.position = piecePoint(source, centre);
         p.skinOffset = {source.skinOffset.x + centre.x, source.skinOffset.y + centre.y};
         const auto direction = rotate(centre, source.angle);
-        p.velocity = {source.velocity.x + impulse.x + direction.x * 5,
-                      source.velocity.y + impulse.y + direction.y * 4 - 20};
-        p.spin = std::clamp(source.spin + (p.id % 2 ? 2.2f : -2.2f), -10.f, 10.f);
+        p.velocity = {source.velocity.x - source.spin * direction.y + impulse.x * .45f + direction.x * 2,
+                      source.velocity.y + source.spin * direction.x + impulse.y * .45f + direction.y * 2};
+        p.spin = std::clamp(source.spin + (p.id % 2 ? .7f : -.7f), -10.f, 10.f);
         p.integrity = std::max(8, static_cast<int>(polygonArea(p.outline) / 24));
         p.revision++;
         p.sleep = 0;
@@ -464,6 +544,21 @@ std::optional<DebrisHit> Debris::trace(Vec2 from, Vec2 to, float radius) const
     return out;
 }
 
+std::vector<DebrisHit> Debris::contacts(Vec2 from, Vec2 to, float radius) const
+{
+    std::vector<DebrisHit> hits;
+    for (std::size_t i = 0; i < corpses_.size(); ++i)
+        if (auto t = hitPiece(from, to, corpses_[i].body, radius))
+            hits.push_back({*t, false, i});
+    for (std::size_t i = 0; i < pieces_.size(); ++i)
+        if (pieces_[i].kind == PieceKind::Corpse)
+            if (auto t = hitPiece(from, to, pieces_[i], radius))
+                hits.push_back({*t, true, i});
+    std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b)
+                     { return a.fraction < b.fraction; });
+    return hits;
+}
+
 bool Debris::hit(const DebrisHit& target, const Bullet& bullet, Vec2 position)
 {
     if (target.fragment && pieces_.capacity() < maxPieces)
@@ -472,16 +567,10 @@ bool Debris::hit(const DebrisHit& target, const Bullet& bullet, Vec2 position)
     if (p.outline.empty())
         return false;
     const float speed = std::hypot(bullet.velocity.x, bullet.velocity.y),
-                force = std::clamp(bullet.damage * 4.f, 25.f, 360.f);
+                force = std::clamp(bullet.damage * 1.8f, 12.f, 220.f);
     Vec2 impulse{speed > .001f ? bullet.velocity.x / speed * force : 0,
                  (speed > .001f ? bullet.velocity.y / speed * force : 0) - force * .15f};
-    const float massScale =
-        target.fragment ? std::clamp(std::sqrt(2304.f / std::max(16.f, polygonArea(p.outline))), 1.f, 3.5f)
-                        : 1.f;
-    p.velocity.x += impulse.x * massScale;
-    p.velocity.y += impulse.y * massScale;
-    p.spin = std::clamp(p.spin - (position.y - p.position.y) * impulse.x * .002f, -10.f, 10.f);
-    p.sleep = 0;
+    impulseAt(p, impulse, position);
     if (p.hasEye)
     {
         const auto eye = piecePoint(p, p.eye);

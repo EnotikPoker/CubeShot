@@ -72,10 +72,20 @@ VisualAssets* VisualAssets::get(SDL_Renderer* r)
         SDL_GetPointerProperty(SDL_GetRendererProperties(r), property, nullptr));
 }
 
-bool uiBackdrop(SDL_Renderer* r, bool)
+bool uiBackdrop(SDL_Renderer* r, bool dim)
 {
-    return SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND) && SDL_SetRenderDrawColor(r, 17, 22, 29, 255) &&
-           SDL_RenderClear(r);
+    if (!SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND) ||
+        !SDL_SetRenderDrawColor(r, 15, 20, 27, 255) || !SDL_RenderClear(r))
+        return false;
+    for (int y = 0; y < 540; y += 12)
+    {
+        const Uint8 shade = Uint8(20 + (540 - y) / 90);
+        if (!fill(r, {{0, float(y)}, {960, 12}}, {shade, Uint8(shade + 5), Uint8(shade + 11), 255}))
+            return false;
+    }
+    if (!fill(r, {{32, 11}, {896, 1}}, {dim ? Uint8(58) : Uint8(95), 79, 58, 255}))
+        return false;
+    return fill(r, {{32, 508}, {896, 1}}, {43, 52, 62, 255});
 }
 
 bool uiPanel(SDL_Renderer* r, Rect box, SDL_Color, bool selected, bool disabled)

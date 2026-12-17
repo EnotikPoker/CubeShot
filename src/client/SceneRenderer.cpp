@@ -4,6 +4,8 @@
 #include "client/UiText.h"
 #include "client/VisualAssets.h"
 #include "client/WorldView.h"
+#include "client/Workshop.h"
+#include "client/MenuLayout.h"
 #include "game/AttackStats.h"
 #include "game/Collision.h"
 #include "game/Match.h"
@@ -1038,6 +1040,78 @@ bool drawCombatFeedback(SDL_Renderer* r, const Effects& fx, Vec2 cursor)
     }
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(r, nullptr);
+    return ok;
+}
+
+bool renderWorkshop(SDL_Renderer* renderer, const Workshop& workshop)
+{
+    auto* assets = VisualAssets::get(renderer);
+    if (!assets)
+        return false;
+    std::vector<SDL_Vertex> vertices;
+    std::vector<DrawSpan> spans;
+    vertices.reserve(2048);
+    WorldView view(workshop.world().arena().bounds);
+    const auto box = layout::workshopView;
+    view.scale = std::min(box.size.x / 400, box.size.y / 240);
+    view.offset = {box.position.x + (box.size.x - 400 * view.scale) / 2,
+                   box.position.y + (box.size.y - 240 * view.scale) / 2};
+    const SDL_Rect clip{int(box.position.x), int(box.position.y), int(box.size.x), int(box.size.y)};
+    SDL_SetRenderClipRect(renderer, &clip);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    Painter p{renderer, view, *assets, vertices, spans};
+    p.gradient({{0, 0}, {400, 240}}, {30, 34, 39, 255}, {18, 24, 30, 255});
+    // Quiet workshop silhouette, keeping attention on the character and weapon.
+    p.rect({{22, 38}, {356, 4}}, {68, 72, 74, 255});
+    for (int n = 0; n < 8; ++n)
+        p.rect({{42.f + n * 44, 44}, {2, 8}}, {81, 83, 80, 255});
+    p.rect({{155, 6}, {92, 5}}, {199, 161, 98, 255});
+    p.rect({{126, 16}, {148, 2}}, {77, 68, 51, 255});
+    p.rect({{12, 200}, {376, 9}}, {132, 103, 70, 255});
+    p.rect({{12, 209}, {376, 5}}, {66, 54, 43, 255});
+    p.rect({{30, 214}, {10, 26}}, {46, 54, 60, 255});
+    p.rect({{360, 214}, {10, 26}}, {46, 54, 60, 255});
+    for (const auto& corpse : workshop.world().debris().corpses())
+        remains(p, corpse.body, 1, false, false);
+    for (const auto& piece : workshop.world().debris().pieces())
+        remains(p, piece, 1, false, true);
+    for (const auto& player : workshop.world().players())
+    {
+        if (!player.alive())
+            continue;
+        const auto shape = player.bodyContour();
+        auto color = player.id == 1 ? SDL_FColor{.34f, .66f, .87f, 1} : SDL_FColor{.66f, .48f, .29f, 1};
+        const auto& pose = workshop.effects().pose(player.id);
+        if (pose.hit > 0)
+            color = {.94f, .8f, .56f, 1};
+        p.ellipse({player.position.x + 24, 199}, 25, 3, {0, 0, 0, 110});
+        p.body(shape, player.position, color, &player);
+        p.outline(shape, player.position, 0, 1.2f, {.045f, .06f, .075f, 1});
+        if (player.id == 1)
+        {
+            const auto eye = player.bodyPoint({player.aimDirection.x < 0 ? 11.f : 37.f, 15});
+            p.rect({{player.position.x + eye.x - 5, player.position.y + eye.y - 5}, {10, 11}}, {18, 26, 34, 255});
+            p.rect({{player.position.x + eye.x - 4, player.position.y + eye.y - 4}, {8, 9}}, {239, 239, 220, 255});
+            p.rect({{player.position.x + eye.x + (player.aimDirection.x < 0 ? -3.f : 1.f),
+                      player.position.y + eye.y - 2}, {3, 5}}, {18, 26, 34, 255});
+            weapon(p, player, pose);
+            if (pose.shot > .05f && !meleeWeapon(player.weapon.kind))
+                p.sprite(18, player.muzzlePosition(), {26, 20}, std::atan2(player.aimDirection.y, player.aimDirection.x));
+            if (pose.shot > 0 && meleeWeapon(player.weapon.kind))
+                p.sprite(19, {player.weaponOrigin().x + 42, player.weaponOrigin().y}, {72, 72}, 0);
+        }
+        else
+        {
+            p.ellipse({player.position.x + 24, player.position.y + 23}, 13, 13, {79, 45, 31, 255});
+            p.ellipse({player.position.x + 24, player.position.y + 23}, 8, 8, {210, 170, 104, 255});
+            p.ellipse({player.position.x + 24, player.position.y + 23}, 3, 3, {92, 52, 33, 255});
+        }
+    }
+    for (const auto& bullet : workshop.world().bullets())
+        p.ellipse(bullet.position, 4, 2, {249, 218, 147, 255});
+    const bool ok = p.flush();
+    SDL_SetRenderClipRect(renderer, nullptr);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     return ok;
 }
 

@@ -59,7 +59,8 @@ struct WindowSize
     }
 };
 
-inline constexpr std::array<WindowSize, 4> windowSizes{{{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
+inline constexpr std::array<WindowSize, 6> windowSizes{
+    {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}}};
 inline constexpr std::array<int, 7> frameLimits{{30, 60, 120, 144, 165, 240, 0}};
 
 struct DisplaySettings

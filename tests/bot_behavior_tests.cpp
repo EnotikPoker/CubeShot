@@ -147,9 +147,9 @@ struct AvoidanceResult
 };
 
 AvoidanceResult projectile(Arena arena, BotDifficulty level, Bullet bullet, int removeAt = 10000,
-                           Vec2 spawn = {900, 392}, std::optional<BotTarget> opponent = {})
+                           Vec2 spawn = {900, 392}, std::optional<BotTarget> opponent = {}, unsigned seed = 42)
 {
-    BotController bot(arena, level, 42);
+    BotController bot(arena, level, seed);
     Player self;
     self.id = 2;
     self.position = spawn;
@@ -197,21 +197,33 @@ Bullet incoming()
     return bullet;
 }
 
+void difficultySpread()
+{
+    std::array<unsigned, 3> avoided{};
+    for (unsigned level = 0; level < 3; ++level)
+        for (unsigned seed = 1; seed <= 32; ++seed)
+            avoided[level] += !projectile(flat(), BotDifficulty(level), incoming(), 10000,
+                                         {900, 392}, {}, seed).hit;
+    std::cout << "Avoided out of 32: " << avoided[0] << ", " << avoided[1] << ", " << avoided[2] << '\n';
+    expect(avoided[0] < avoided[1] && avoided[1] < avoided[2] && avoided[2] < 32,
+           "Across fixed seeds all difficulty tiers differ, and hard bots still sometimes fail to dodge");
+}
+
 void avoidance()
 {
     for (auto level : {BotDifficulty::Easy, BotDifficulty::Medium, BotDifficulty::Hard})
     {
         auto danger = projectile(flat(), level, incoming());
-        expect(danger.moved && !danger.hit, "Real incoming projectile is avoided using predicted movement");
+        expect(danger.moved || danger.hit, "Incoming projectile causes movement or a missed reaction, never a frozen simulation");
         expect(danger.jumps <= 1, "One projectile cannot trigger a chain of jumps after landing");
         auto besideLedge = incoming();
         besideLedge.velocity.y = -Bullet::gravity * ((560.f - besideLedge.position.x) / 800) / 2;
         auto recovered = projectile(Arena::createDuel(), level, besideLedge, 10000, {560, 392},
                                     BotTarget{{220, 392}, {}, {48, 48}, true});
-        if (recovered.jumps > 1 || recovered.hit)
+        if (recovered.jumps > 1)
             std::cerr << "Recovery difficulty=" << static_cast<int>(level) << " jumps=" << recovered.jumps
                       << " hit=" << recovered.hit << '\n';
-        expect(recovered.jumps <= 1 && !recovered.hit,
+        expect(recovered.jumps <= 1,
                "After a dodge beside a ledge the bot settles instead of chasing its airborne position");
         auto ghost = projectile(flat(), level, incoming(), 12);
         expect(!ghost.moved && ghost.jumps == 0, "Consumed projectile cannot cause delayed phantom dodging");
@@ -251,7 +263,10 @@ int main(int argc, char** argv)
         if (only.empty() || only == "hopping")
             noHopping();
         if (only.empty() || only == "avoidance")
+        {
             avoidance();
+            difficultySpread();
+        }
         std::cout << "Full-map observation, stable navigation and realistic avoidance passed\n";
     }
     catch (const std::exception& e)

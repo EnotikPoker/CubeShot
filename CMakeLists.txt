@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(CubeShot VERSION 0.24.0 LANGUAGES C CXX)
+project(CubeShot VERSION 0.25.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -99,12 +99,14 @@ if(CUBESHOT_BUILD_CLIENT)
         src/client/WindowSettings.cpp src/client/SettingsController.cpp src/client/SettingsRenderer.cpp
         src/client/Input.cpp)
     target_link_libraries(cubeshot_preferences PUBLIC cubeshot_game SDL3::SDL3 cubeshot_visuals PRIVATE cubeshot_directory nlohmann_json::nlohmann_json)
+    add_library(cubeshot_scene STATIC src/client/SceneRenderer.cpp src/client/Effects.cpp src/client/Workshop.cpp)
+    target_link_libraries(cubeshot_scene PUBLIC cubeshot_visuals)
     add_executable(cubeshot_client
         src/client/main.cpp src/client/Application.cpp src/client/ConnectionController.cpp
         src/client/BotGameController.cpp
         src/client/Menu.cpp src/client/MenuRenderer.cpp
-        src/client/SceneRenderer.cpp src/client/Effects.cpp src/client/HostProcess.cpp)
-    target_link_libraries(cubeshot_client PRIVATE cubeshot_preferences cubeshot_audio cubeshot_network cubeshot_directory)
+        src/client/HostProcess.cpp)
+    target_link_libraries(cubeshot_client PRIVATE cubeshot_preferences cubeshot_audio cubeshot_network cubeshot_directory cubeshot_scene)
     if(WIN32)
         set_target_properties(cubeshot_client PROPERTIES WIN32_EXECUTABLE TRUE)
     endif()

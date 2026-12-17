@@ -394,6 +394,24 @@ std::optional<BotAim> botAim(const Player& self, const BotTarget& target, const 
     float damage = projectileHit(self, opponent, ideal, arena, std::min(2.f, flight + .12f));
     if (damage > 0)
         return BotAim{dir, flight, damage};
+    // A chipped body can have no material at its old centre. Try surviving skin,
+    // rather than endlessly firing into the missing part or abandoning the platform.
+    if (alternatives && target.surface.revision > 0)
+        for (auto point : opponent.bodyContour())
+        {
+            point.x = opponent.position.x + point.x * .85f + opponent.size.x * .075f;
+            point.y = opponent.position.y + point.y * .85f + opponent.size.y * .075f;
+            auto candidate = aimAtPoint(self, point);
+            if (!candidate)
+                continue;
+            const float hit = projectileHit(self, opponent, candidate->direction, arena,
+                                             std::min(2.f, candidate->flightTime + .12f));
+            if (hit > 0)
+            {
+                const float a = std::atan2(candidate->direction.y, candidate->direction.x) + error;
+                return BotAim{{std::cos(a), std::sin(a)}, candidate->flightTime, hit};
+            }
+        }
     if (!alternatives || !self.abilities.level(AbilityKind::Ricochet) || !ballisticWeapon(self.weapon.kind))
         return {};
     // Reflect towards the target's image in nearby faces; verify each real bounced path.

@@ -3,6 +3,8 @@
 #include "client/Input.h"
 #include "client/Menu.h"
 #include "client/MenuRenderer.h"
+#include "client/MenuLayout.h"
+#include "client/Workshop.h"
 #include "client/UiText.h"
 
 #include "client/VisualAssets.h"
@@ -274,7 +276,7 @@ void testMenuRendering()
                "Russian menus render without window or font dependencies");
         Uint8 r, g, b, a;
         const Rect button = menu.buttons()[0].bounds;
-        expect(SDL_ReadSurfacePixel(surface.get(), static_cast<int>(button.position.x),
+        expect(SDL_ReadSurfacePixel(surface.get(), static_cast<int>(button.position.x + button.size.x - 1),
                                     static_cast<int>(button.position.y + 5), &r, &g, &b, &a) &&
                    r == 94 && g == 177 && b == 255,
                "Selected button has a clear blue outline");
@@ -461,6 +463,47 @@ void testAbilityLaboratory()
            "Pre-match cancel discards draft");
 }
 
+void workshopAndLayout()
+{
+    Menu menu;
+    menu.open(Screen::BotSetup);
+    auto buttons = menu.buttons();
+    expect(buttons[3].bounds.position.x == layout::primary.position.x &&
+               buttons[4].bounds.position.y == layout::back.position.y, "Start and Back have stable footer positions");
+    for (unsigned i = 0; i < buttons.size(); ++i)
+        for (unsigned j = i + 1; j < buttons.size(); ++j)
+        {
+            const auto& a = buttons[i].bounds; const auto& b = buttons[j].bounds;
+            const bool overlap = a.position.x < b.position.x + b.size.x && a.position.x + a.size.x > b.position.x &&
+                                 a.position.y < b.position.y + b.size.y && a.position.y + a.size.y > b.position.y;
+            expect(!overlap, "Setup controls never overlap");
+        }
+    Workshop workshop;
+    expect(!workshop.press({80, 250}) && !workshop.release({80, 250}), "Menu button clicks never fire a demo shot");
+    expect(workshop.press({500, 300}) && workshop.release({500, 300}), "Workshop consumes its own click");
+    bool fired = false;
+    for (int tick = 0; tick < 24; ++tick)
+        for (const auto& event : workshop.update(1.f / 120))
+            fired = fired || event.kind == EventKind::Shot;
+    expect(fired, "Workshop click uses real firing mechanics");
+    std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_CreateSurface(960, 540, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+        SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+    VisualAssets art(renderer.get());
+    menu.open(Screen::Main);
+    expect(renderMenu(renderer.get(), menu, &workshop), "Interactive workshop renders native character and weapons");
+    if (const char* folder = std::getenv("CUBESHOT_PREVIEWS"))
+    {
+        SDL_RenderPresent(renderer.get());
+        SDL_SavePNG(surface.get(), (std::string(folder) + "/main.png").c_str());
+        menu.open(Screen::BotSetup);
+        renderMenu(renderer.get(), menu, &workshop);
+        SDL_RenderPresent(renderer.get());
+        SDL_SavePNG(surface.get(), (std::string(folder) + "/setup.png").c_str());
+    }
+}
+
 void compactHud()
 {
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
@@ -514,6 +557,7 @@ int main()
         testMenuRendering();
         testArsenalSelection();
         testAbilityLaboratory();
+        workshopAndLayout();
         compactHud();
         std::cout << "Menu tests passed\n";
     }

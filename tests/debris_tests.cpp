@@ -1,5 +1,7 @@
 #include "game/Arena.h"
 #include "game/Debris.h"
+#include "game/World.h"
+#include "game/BotController.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -71,6 +73,32 @@ void physical()
     debris.clear();
     expect(debris.corpses().empty() && debris.pieces().empty(), "Round reset removes all remains");
 }
+void supportAndPiercing()
+{
+    auto a = arena();
+    World world({a.bounds, a.platforms, {{80, 392}, {420, 392}, {750, 392}}, MapId::Duel}, 3);
+    auto& dead = const_cast<Player&>(world.players()[1]);
+    dead.health = 0;
+    auto& debris = const_cast<Debris&>(world.debris());
+    debris.spawn(dead, {}, {});
+    auto& corpse = const_cast<Corpse&>(debris.corpses()[0]);
+    corpse.body.position = {440, 413};
+    corpse.body.velocity = {};
+    corpse.body.sleep = 1;
+    auto observation = observeBot(world, 1, 3);
+    auto solution = botAim(observation.self, *observation.target, world.arena());
+    expect(bool(solution), "Living target has a ballistic firing solution");
+    world.requestAction(1, false, true, solution->direction);
+    for (int tick = 0; tick < 120; ++tick) world.update(1.f / 120);
+    expect(world.players()[2].health == 82, "A real pistol shot crosses corpse and deals 18 HP to living target");
+    expect(corpse.integrity == 80, "One projectile damages corpse once");
+    corpse.body.velocity = {};
+    corpse.body.spin = 0;
+    corpse.body.sleep = 1;
+    a.platforms.clear();
+    debris.update(1.f / 120, a, {});
+    expect(corpse.body.sleep < .5f && corpse.body.velocity.y > 0, "Sleeping corpse wakes after support destruction");
+}
 } // namespace
 
 int main()
@@ -78,6 +106,7 @@ int main()
     try
     {
         physical();
+        supportAndPiercing();
         std::cout << "Physical corpses and fragmentation passed\n";
     }
     catch (const std::exception& e)

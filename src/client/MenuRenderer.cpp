@@ -1,6 +1,8 @@
 #include "client/MenuRenderer.h"
 #include "client/AbilityUI.h"
 #include "client/Menu.h"
+#include "client/MenuLayout.h"
+#include "client/Workshop.h"
 #include "client/UiText.h"
 #include "client/VisualAssets.h"
 #include "network/Identity.h"
@@ -340,33 +342,118 @@ bool wheel(SDL_Renderer* renderer, const WorldSnapshot& state, PlayerId own)
 bool preview(SDL_Renderer* renderer, MapId id, Rect box, bool test = true)
 {
     const auto arena = Arena::create(id, test);
-    const float scale = box.size.x / arena.bounds.size.x;
+    const float scale = std::min(box.size.x / arena.bounds.size.x, box.size.y / arena.bounds.size.y);
+    const Vec2 origin{box.position.x + (box.size.x - arena.bounds.size.x * scale) / 2,
+                       box.position.y + (box.size.y - arena.bounds.size.y * scale) / 2};
     if (!rectangle(renderer, box, {14, 21, 31, 255}))
         return false;
     for (const auto& platform : arena.platforms)
     {
-        Rect r{{box.position.x + platform.position.x * scale, box.position.y + platform.position.y * scale},
+        Rect r{{origin.x + (platform.position.x - arena.bounds.position.x) * scale, origin.y + (platform.position.y - arena.bounds.position.y) * scale},
                {platform.size.x * scale, platform.size.y * scale}};
         if (!rectangle(renderer, r, {115, 139, 154, 255}))
             return false;
     }
     for (const auto& spawn : arena.spawnPoints)
         if (!rectangle(renderer,
-                       {{box.position.x + spawn.x * scale, box.position.y + spawn.y * scale},
+                       {{origin.x + (spawn.x - arena.bounds.position.x) * scale, origin.y + (spawn.y - arena.bounds.position.y) * scale},
                         {48 * scale, 48 * scale}},
                        {80, 175, 255, 255}))
             return false;
     return true;
 }
+bool setup(SDL_Renderer* r, const Menu& menu)
+{
+    const bool bots = menu.screen() == Screen::BotSetup;
+    const auto& state = menu.networkSnapshot();
+    const auto rules = bots ? menu.matchRules() : state.rules;
+    const auto map = bots ? menu.botMap() : menu.selectedMap();
+    if (!uiBackdrop(r) || !drawText(r, bots ? U"Игра с ботами" : U"Комната", {32, 24}, 4, white) ||
+        !drawText(r, bots ? U"Карта, правила и соперники — всё перед началом матча"
+                          : menu.online() ? U"Интернет · до четырёх участников" : U"Локальная сеть · до четырёх участников",
+                  {34, 74}, 1, muted) ||
+        !uiPanel(r, layout::mapPanel, {}, false) || !uiPanel(r, layout::rulesPanel, {}, false) ||
+        !uiPanel(r, layout::rosterPanel, {}, false) ||
+        !drawText(r, mapInfo(map).name, {48, 120}, 2, white) ||
+        !preview(r, map, layout::mapPreview, false) ||
+        !drawText(r, U"Правила матча", {444, 120}, 1, {214, 175, 111, 255}) ||
+        !drawText(r, U"Участники", {48, 320}, 1, {214, 175, 111, 255}))
+        return false;
+    for (unsigned i = 0; i < rules.participants; ++i)
+    {
+        std::u32string label = U"P" + asciiText(std::to_string(i + 1)) + U"  ";
+        if (bots)
+            label += i ? U"Бот · " + std::u32string(botDifficultyName(BotDifficulty(menu.botDifficulties()[i])))
+                       : network::nicknameText(menu.nickname()) + U" · Вы";
+        else
+        {
+            label += state.slots[i] == SlotKind::Empty ? U"Свободно" : network::nicknameText(state.names[i]);
+            if (state.slots[i] == SlotKind::Human)
+                label += state.ready[i] ? U" · готов" : U" · ждёт";
+            if (state.slots[i] == SlotKind::Bot)
+                label += U" · бот";
+        }
+        if (rules.format == MatchFormat::Teams)
+            label += U" · К" + asciiText(std::to_string(bots ? menu.botTeams()[i] : state.teams[i]));
+        while (label.size() > 1 && textWidth(r, label, 1) > 332)
+            label.pop_back();
+        if (!drawText(r, label, {48, 346.f + i * 21}, 1, i + 1 == (bots ? 1 : menu.ownId()) ? blue : white))
+            return false;
+    }
+    // Keep tips outside interactive rows; a small two-line caption fits even at 960×540.
+    if (!drawText(r, bots ? U"Общая сложность ботов" : U"Готовность подтверждает каждый игрок", {444, bots ? 394.f : 352.f}, 1, muted))
+        return false;
+    if (!bots && !drawText(r, menu.ownId() == state.host ? U"Вы — хозяин комнаты" : U"Правила задаёт хозяин комнаты",
+                           {444, 389}, 1, muted))
+        return false;
+    const bool unbalanced = bots && rules.format == MatchFormat::Teams &&
+                            std::count(menu.botTeams().begin(), menu.botTeams().end(), 1u) != 2;
+    if (unbalanced && !drawText(r, U"Для старта нужны две команды по два игрока", {232, 474}, 1, {239, 177, 110, 255}))
+        return false;
+    return true;
+}
+
+bool workshopMenu(SDL_Renderer* r, const Workshop* workshop)
+{
+    if (!uiBackdrop(r) || !rectangle(r, {{40, 42}, {40, 3}}, {219, 175, 101, 255}) ||
+        !drawText(r, U"CubeShot", {36, 69}, 7, white) ||
+        !drawText(r, U"АРКАДНЫЕ БОИ КУБИКОВ", {42, 143}, 1, {219, 175, 101, 255}) ||
+        !drawText(r, U"Оружие. Способности. Разрушение.", {42, 173}, 1, muted) ||
+        !drawText(r, asciiText(CUBESHOT_VERSION), {42, 471}, 1, muted) ||
+        !uiPanel(r, layout::workshop, {}, false) ||
+        !drawText(r, U"МАСТЕРСКАЯ", {412, 153}, 1, {219, 175, 101, 255}))
+        return false;
+    if (workshop && !renderWorkshop(r, *workshop))
+        return false;
+    const std::u32string_view labels[]{U"Пистолет", U"Дробовик", U"Катана"};
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        const Rect box{{412 + i * (500.f / 3), 432}, {500.f / 3 - 4, 28}};
+        if (!uiPanel(r, box, {}, workshop && workshop->selection() == i) ||
+            !drawText(r, labels[i], {box.position.x + (box.size.x - textWidth(r, labels[i], 1)) / 2, 437}, 1, white))
+            return false;
+    }
+    return drawText(r, U"Нажмите на стенд, чтобы испытать оружие", {414, 477}, 1, muted);
+}
 } // namespace
 
-bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
+bool renderMenu(SDL_Renderer* renderer, const Menu& menu, const Workshop* workshop)
 {
     if (menu.playing())
         return true;
     if (menu.screen() == Screen::TestSetup)
         return menu.testPanel().render(renderer, menu.selection());
-    if (menu.screen() == Screen::Paused)
+    if (menu.screen() == Screen::Main)
+    {
+        if (!workshopMenu(renderer, workshop))
+            return false;
+    }
+    else if (menu.screen() == Screen::BotSetup || menu.screen() == Screen::Lobby)
+    {
+        if (!setup(renderer, menu))
+            return false;
+    }
+    else if (menu.screen() == Screen::Paused)
     {
         if (!SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND) ||
             !rectangle(renderer, {{0, 0}, {960, 540}}, {8, 12, 20, 210}) ||
@@ -409,7 +496,7 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
                     break;
                 case Screen::Lan:
                     title = U"Локальная сеть";
-                    hint = U"Дуэль на двух компьютерах в одной сети";
+                    hint = U"Комнаты на 2–4 участников в одной сети";
                     break;
                 case Screen::Browser:
                     title = U"Комнаты LAN";
@@ -451,7 +538,7 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
                 case Screen::Lobby:
                     title = menu.online() ? U"Лобби интернета" : U"Лобби LAN";
                     hint = menu.networkSnapshot().voting
-                               ? U"Выберите карту, затем оба нажмите Готов"
+                               ? U"Выберите карту, затем подтвердите готовность"
                                : U"Настройте состав. Все люди подтверждают готовность";
                     break;
                 case Screen::Result:
@@ -563,17 +650,25 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
         const bool selected = static_cast<int>(i) == menu.selection() ||
                               (menu.screen() == Screen::TestSetup && i == menu.testTarget());
         const Rect& bounds = button.bounds;
-        const int scale = menu.screen() == Screen::TestSetup ? 1
+        int scale = menu.screen() == Screen::TestSetup ? 1
                           : (menu.screen() == Screen::Main || menu.screen() == Screen::Modes ||
                              menu.screen() == Screen::Paused)
                               ? 3
                               : 2;
+        if (bounds.size.y < 32 || textWidth(renderer, button.label, scale) > bounds.size.x - 20)
+            scale = 1;
+        const bool primary = (menu.screen() == Screen::Main && i == 0) ||
+                             (menu.screen() == Screen::BotSetup && i == 3) ||
+                             (menu.screen() == Screen::Lobby && i == 0);
         const SDL_Color face = selected ? SDL_Color{54, 103, 147, 255} : SDL_Color{41, 62, 86, 255};
         if (!uiPanel(renderer, bounds, face, selected, button.placeholder) ||
             !drawText(renderer, button.label,
                       {bounds.position.x + (bounds.size.x - textWidth(renderer, button.label, scale)) / 2,
                        bounds.position.y + (bounds.size.y - textHeight(renderer, scale)) / 2 - 1},
                       scale, button.placeholder ? muted : white))
+            return false;
+        if (primary && !button.placeholder &&
+            !rectangle(renderer, {{bounds.position.x, bounds.position.y}, {3, bounds.size.y}}, {219, 175, 101, 255}))
             return false;
         if (button.placeholder && menu.screen() != Screen::Armory && menu.screen() != Screen::Lobby &&
             menu.screen() != Screen::Result && menu.screen() != Screen::Browser &&
@@ -591,7 +686,7 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu)
                : menu.screen() == Screen::Paused     ? U"Esc — продолжить"
                                                      : U"Esc — назад")
             : menu.message();
-    return menu.screen() == Screen::TestSetup || centeredText(renderer, footer, 510, 2, muted);
+    return menu.screen() == Screen::TestSetup || centeredText(renderer, footer, 518, 1, muted);
 }
 
 bool renderMatchHud(SDL_Renderer* renderer, const WorldSnapshot& s, PlayerId own)
