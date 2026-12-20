@@ -1053,20 +1053,22 @@ bool renderWorkshop(SDL_Renderer* renderer, const Workshop& workshop)
     vertices.reserve(2048);
     WorldView view(workshop.world().arena().bounds);
     const auto box = layout::workshopView;
-    view.scale = std::min(box.size.x / 400, box.size.y / 240);
-    view.offset = {box.position.x + (box.size.x - 400 * view.scale) / 2,
-                   box.position.y + (box.size.y - 240 * view.scale) / 2};
+    const auto world = layout::workshopWorld;
+    view.origin = world.position;
+    view.scale = std::min(box.size.x / world.size.x, box.size.y / world.size.y);
+    view.offset = {box.position.x + (box.size.x - world.size.x * view.scale) / 2,
+                   box.position.y + (box.size.y - world.size.y * view.scale) / 2};
     const SDL_Rect clip{int(box.position.x), int(box.position.y), int(box.size.x), int(box.size.y)};
     SDL_SetRenderClipRect(renderer, &clip);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     Painter p{renderer, view, *assets, vertices, spans};
     p.gradient({{0, 0}, {400, 240}}, {30, 34, 39, 255}, {18, 24, 30, 255});
     // Quiet workshop silhouette, keeping attention on the character and weapon.
-    p.rect({{22, 38}, {356, 4}}, {68, 72, 74, 255});
+    p.rect({{22, 102}, {356, 4}}, {68, 72, 74, 255});
     for (int n = 0; n < 8; ++n)
-        p.rect({{42.f + n * 44, 44}, {2, 8}}, {81, 83, 80, 255});
-    p.rect({{155, 6}, {92, 5}}, {199, 161, 98, 255});
-    p.rect({{126, 16}, {148, 2}}, {77, 68, 51, 255});
+        p.rect({{42.f + n * 44, 108}, {2, 8}}, {81, 83, 80, 255});
+    p.rect({{155, 84}, {92, 5}}, {199, 161, 98, 255});
+    p.rect({{126, 94}, {148, 2}}, {77, 68, 51, 255});
     p.rect({{12, 200}, {376, 9}}, {132, 103, 70, 255});
     p.rect({{12, 209}, {376, 5}}, {66, 54, 43, 255});
     p.rect({{30, 214}, {10, 26}}, {46, 54, 60, 255});

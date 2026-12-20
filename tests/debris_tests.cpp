@@ -73,6 +73,30 @@ void physical()
     debris.clear();
     expect(debris.corpses().empty() && debris.pieces().empty(), "Round reset removes all remains");
 }
+void restingDoesNotJitter()
+{
+    for (unsigned angle = 0; angle < 12; ++angle)
+    {
+        auto a = arena();
+        Player dead;
+        dead.id = 2; dead.position = {300, 180}; dead.health = 0;
+        Debris debris;
+        debris.spawn(dead, {}, {});
+        auto& body = const_cast<Corpse&>(debris.corpses()[0]).body;
+        body.angle = angle * .131f; body.spin = 2;
+        for (int tick = 0; tick < 1440; ++tick) debris.update(1.f / 120, a, {});
+        expect(body.sleep >= .5f, "Dropped corpse must actually sleep, not rock forever");
+        const auto position = body.position;
+        const auto rotation = body.angle;
+        for (int tick = 0; tick < 240; ++tick) debris.update(1.f / 120, a, {});
+        expect(body.position.x == position.x && body.position.y == position.y && body.angle == rotation,
+               "Resting body stays perfectly still over another two seconds");
+        Bullet shot; shot.velocity = {800, 0};
+        debris.hit({0, false, 0}, shot, {position.x - 20, position.y - 12});
+        expect(body.sleep == 0 && body.velocity.x > 0, "A fresh impact wakes the sleeping body");
+    }
+}
+
 void supportAndPiercing()
 {
     auto a = arena();
@@ -106,6 +130,7 @@ int main()
     try
     {
         physical();
+        restingDoesNotJitter();
         supportAndPiercing();
         std::cout << "Physical corpses and fragmentation passed\n";
     }

@@ -14,6 +14,7 @@ inline constexpr Rect rosterEdit{{254, 316}, {138, 26}};
 inline constexpr Rect back{{32, 458}, {176, 44}};
 inline constexpr Rect primary{{688, 458}, {240, 44}};
 inline constexpr Rect workshop{{396, 146}, {532, 320}};
+inline constexpr Rect workshopWorld{{20, 80}, {360, 160}};
 inline constexpr Rect workshopView{{412, 174}, {500, 254}};
 inline constexpr Rect workshopChoices{{412, 432}, {500, 28}};
 inline Rect rule(unsigned row) { return {{444, 148.f + row * 48}, {464, 38}}; }

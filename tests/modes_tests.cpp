@@ -127,6 +127,19 @@ void control()
     expect(m.chooseUpgrade(2, UpgradeKind::ActiveQ, dead.round, dead.selectionRevision,
                            dead.mode.respawn[1].life),
            "Victim can roll active");
+    const auto drawn = m.snapshot();
+    expect(!m.chooseUpgrade(2, UpgradeKind::Continue, dead.round, dead.selectionRevision,
+                            dead.mode.respawn[1].life + 1), "Skip rejects a stale/wrong life");
+    expect(m.chooseUpgrade(2, UpgradeKind::Continue, dead.round, dead.selectionRevision,
+                           dead.mode.respawn[1].life), "Personal roulette can skip its animation");
+    auto skipped = m.snapshot();
+    expect(skipped.activeLoadout[1][0] == drawn.rolledActive[1] &&
+               skipped.weaponChoice[1] == WeaponChoice::Ready && skipped.spinRemaining[1] == 0,
+           "Skip applies exactly the already drawn result");
+    expect(!m.chooseUpgrade(2, UpgradeKind::Ability, dead.round, dead.selectionRevision,
+                            dead.mode.respawn[1].life), "Skipping does not grant another roll");
+    tick(m, 120);
+    expect(!m.snapshot().players[1].alive(), "Skip cannot bypass minimum respawn delay");
     float elapsed = dead.mode.elapsed;
     tick(m, 900);
     auto alive = m.snapshot();

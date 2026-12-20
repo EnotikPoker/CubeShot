@@ -266,6 +266,14 @@ public:
         return snapshot_;
     }
 
+    bool canSkipRoll() const
+    {
+        return screen_ == Screen::Armory && own_ && snapshot_.rules.mode == GameMode::Control &&
+               snapshot_.phase == MatchPhase::Round && snapshot_.mode.respawn[own_ - 1].choosing &&
+               (snapshot_.weaponChoice[own_ - 1] == WeaponChoice::Spinning ||
+                snapshot_.weaponChoice[own_ - 1] == WeaponChoice::Revealing);
+    }
+
     PlayerId ownId() const
     {
         return own_;

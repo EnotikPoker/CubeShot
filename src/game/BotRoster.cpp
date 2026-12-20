@@ -85,6 +85,11 @@ void BotRoster::step(Match& match, float dt)
                                      state.mode.respawn[i].life))
                 match.chooseWeapon(i + 1, false, state.round, state.selectionRevision);
         }
+        if (state.rules.mode == GameMode::Control && state.phase == MatchPhase::Round &&
+            state.mode.respawn[i].choosing &&
+            (state.weaponChoice[i] == WeaponChoice::Spinning || state.weaponChoice[i] == WeaponChoice::Revealing))
+            match.chooseUpgrade(i + 1, UpgradeKind::Continue, state.round, state.selectionRevision,
+                                state.mode.respawn[i].life);
         if (state.phase != MatchPhase::Round || !self.alive())
             continue;
         a.targetTime = std::max(0.f, a.targetTime - dt);

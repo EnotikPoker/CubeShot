@@ -95,6 +95,11 @@ int main()
         until([&] { return guest.snapshot()->weaponChoice[1] == WeaponChoice::Spinning; }, 3,
               "Personal roll reliably starts without pausing server");
         auto chosen = guest.snapshot()->rolledActive[1];
+        guest.chooseUpgrade(UpgradeKind::Continue);
+        until([&] { return guest.snapshot()->weaponChoice[1] == WeaponChoice::Ready; }, 3,
+              "Skip animation reaches authoritative server under packet loss");
+        expect(guest.snapshot()->activeLoadout[1][0] == chosen && guest.snapshot()->spinRemaining[1] == 0,
+               "Skipping preserves the already drawn active and stops the visual timer");
         hostInput.moveDirection = 1;
         until(
             [&]
@@ -104,8 +109,8 @@ int main()
                        host.snapshot()->players[1].lifeRevision == 1;
             },
             11, "Independent respawn reaches both clients");
-        expect(guest.snapshot()->phase == MatchPhase::Round && guest.snapshot()->mode.elapsed > elapsed + 7,
-               "Survivor's simulation remains live throughout roulette");
+        expect(guest.snapshot()->phase == MatchPhase::Round && guest.snapshot()->mode.elapsed >= elapsed + 2.8 && guest.snapshot()->mode.elapsed < elapsed + 7,
+               "Skipped roulette preserves minimum respawn delay without waiting seven seconds");
         expect(host.snapshot()->players[1].actives[0].kind == chosen &&
                    guest.snapshot()->players[1].actives[0].kind == chosen,
                "New active loadout agrees after respawn");

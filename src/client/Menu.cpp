@@ -146,6 +146,8 @@ std::vector<MenuButton> Menu::buttons() const
                       {U"Активная E", {}, choice != WeaponChoice::Pending}};
             if (snapshot_.rules.mode == GameMode::ArmsRace)
                 result[0].placeholder = true;
+            if (canSkipRoll())
+                result.push_back({U"Пропустить · Пробел", {}});
             break;
         }
         case Screen::BotSetup:
@@ -231,6 +233,12 @@ std::vector<MenuButton> Menu::buttons() const
         for (unsigned i = 0; i < result.size(); ++i)
             result[i].bounds = i < 3 ? Rect{{166.f + i * 214, 432}, {200, 30}}
                                      : Rect{{166.f + (i - 3) * 320, 472}, {308, 30}};
+    if (screen_ == Screen::Armory && canSkipRoll())
+    {
+        for (unsigned i = 0; i < 5; ++i)
+            result[i].bounds = {};
+        result.back().bounds = {{310, 440}, {340, 48}};
+    }
     if (screen_ == Screen::Main)
         for (unsigned i = 0; i < result.size(); ++i)
             result[i].bounds = {{40, 226.f + i * 70}, {302, 54}};
@@ -606,7 +614,7 @@ MenuAction Menu::activate()
             open(Screen::Modes);
     }
     else if (screen_ == Screen::Armory)
-        return selection_ == 0   ? MenuAction::RollWeapon
+        return selection_ == 5 ? MenuAction::KeepWeapon : selection_ == 0   ? MenuAction::RollWeapon
                : selection_ == 1 ? MenuAction::RollAbility
                : selection_ == 3 ? MenuAction::RollActiveQ
                : selection_ == 4 ? MenuAction::RollActiveE

@@ -490,6 +490,8 @@ int Application::run()
                         menu_.moveSelection((event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
                     if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER)
                         action = menu_.activate();
+                    if (key == SDL_SCANCODE_SPACE && menu_.canSkipRoll())
+                        action = MenuAction::KeepWeapon;
                 }
             }
             // Only rising aggregate action edges produce discrete gameplay events.

@@ -215,8 +215,36 @@ void stepPiece(PhysicsPiece& p, float dt, const Arena& arena, const std::vector<
             p.position.y -= bounds.position.y + bounds.size.y - a.position.y - a.size.y;
             p.velocity.y = 0;
         }
-        p.spin *= std::exp(-.35f * step);
-        if (supported(p, arena) && std::hypot(p.velocity.x, p.velocity.y) < 4 && std::abs(p.spin) < .12f)
+        const bool onSupport = supported(p, arena);
+        if (onSupport && std::hypot(p.velocity.x, p.velocity.y) < 80 && std::abs(p.spin) < 2.5f)
+        {
+            // Static-contact stabilization: settle a nearly horizontal supporting
+            // face, preserving floor height. Airborne bodies keep their rotation.
+            const auto before = pieceBounds(p);
+            for (std::size_t edge = 0; edge < p.hull.size(); ++edge)
+            {
+                const auto a = piecePoint(p, p.hull[edge]);
+                const auto b = piecePoint(p, p.hull[(edge + 1) % p.hull.size()]);
+                const float tilt = std::remainder(std::atan2(b.y - a.y, b.x - a.x), 3.141592654f);
+                if (std::abs(tilt) < .08f &&
+                    std::min(a.y, b.y) > before.position.y + before.size.y - 4 &&
+                    p.position.x >= std::min(a.x, b.x) && p.position.x <= std::max(a.x, b.x))
+                {
+                    p.angle = std::remainder(p.angle - tilt, 6.283185307f);
+                    const auto after = pieceBounds(p);
+                    p.position.y += before.position.y + before.size.y - after.position.y - after.size.y;
+                    p.spin = 0;
+                    p.velocity.y = 0;
+                    p.velocity.x *= std::exp(-18.f * step);
+                    break;
+                }
+            }
+        }
+        const bool resting = onSupport && std::hypot(p.velocity.x, p.velocity.y) < 12 && std::abs(p.spin) < .5f;
+        p.spin *= std::exp(-(resting ? 12.f : .35f) * step);
+        if (resting)
+            p.velocity.x *= std::exp(-12.f * step);
+        if (onSupport && std::hypot(p.velocity.x, p.velocity.y) < 8 && std::abs(p.spin) < .35f)
         {
             p.sleep += step;
             if (p.sleep >= .5f)

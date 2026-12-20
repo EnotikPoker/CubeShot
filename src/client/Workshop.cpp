@@ -34,8 +34,12 @@ int Workshop::hit(Vec2 point) const
 void Workshop::hover(Vec2 point)
 {
     const auto& box = layout::workshopView;
-    const Vec2 target{(point.x - box.position.x) * 400 / box.size.x,
-                       (point.y - box.position.y) * 240 / box.size.y};
+    const auto world = layout::workshopWorld;
+    const float scale = std::min(box.size.x / world.size.x, box.size.y / world.size.y);
+    const Vec2 offset{box.position.x + (box.size.x - world.size.x * scale) / 2,
+                       box.position.y + (box.size.y - world.size.y * scale) / 2};
+    const Vec2 target{world.position.x + (point.x - offset.x) / scale,
+                       world.position.y + (point.y - offset.y) / scale};
     const auto origin = world_.players().front().weaponOrigin();
     const float angle = std::atan2(target.y - origin.y, target.x - origin.x);
     // The local preview follows the mouse without forwarding any input to the match.
@@ -61,8 +65,7 @@ bool Workshop::release(Vec2 point)
     }
     else
     {
-        // A demo click fires at the target, rather than into an off-screen menu button.
-        aim_ = {1, 0};
+        hover(point); // Fire along the very same aim shown by the preview.
         world_.requestAction(1, false, true, aim_);
         resetAfter_ = 1.8f;
     }

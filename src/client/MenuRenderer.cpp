@@ -433,7 +433,7 @@ bool workshopMenu(SDL_Renderer* r, const Workshop* workshop)
             !drawText(r, labels[i], {box.position.x + (box.size.x - textWidth(r, labels[i], 1)) / 2, 437}, 1, white))
             return false;
     }
-    return drawText(r, U"Нажмите на стенд, чтобы испытать оружие", {414, 477}, 1, muted);
+    return drawText(r, U"Прицельтесь курсором и нажмите на стенд", {414, 477}, 1, muted);
 }
 } // namespace
 
@@ -563,6 +563,13 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu, const Workshop* worksh
                 if (state.phase == MatchPhase::Armory)
                     ready +=
                         U" · " + asciiText(std::to_string(int(std::ceil(state.decisionRemaining)))) + U" с";
+                if (state.rules.mode == GameMode::Control && state.phase == MatchPhase::Round && menu.ownId())
+                {
+                    const float remaining = state.mode.respawn[menu.ownId() - 1].remaining;
+                    ready = remaining > 0 ? U"Бой продолжается · Возрождение через " +
+                        asciiText(std::to_string(int(std::ceil(remaining)))) + U" с"
+                        : U"Бой продолжается · Возрождение после выбора";
+                }
                 if (!centeredText(renderer, ready, 140, 1, muted))
                     return false;
             }
@@ -660,12 +667,18 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu, const Workshop* worksh
         const bool primary = (menu.screen() == Screen::Main && i == 0) ||
                              (menu.screen() == Screen::BotSetup && i == 3) ||
                              (menu.screen() == Screen::Lobby && i == 0);
-        const SDL_Color face = selected ? SDL_Color{54, 103, 147, 255} : SDL_Color{41, 62, 86, 255};
+        const bool home = menu.screen() == Screen::Main;
+        const SDL_Color face = home && primary ? SDL_Color{173, 131, 74, 255}
+                              : selected ? SDL_Color{43, 78, 94, 255} : SDL_Color{25, 37, 48, 255};
         if (!uiPanel(renderer, bounds, face, selected, button.placeholder) ||
             !drawText(renderer, button.label,
-                      {bounds.position.x + (bounds.size.x - textWidth(renderer, button.label, scale)) / 2,
+                      {home ? bounds.position.x + 54 : bounds.position.x + (bounds.size.x - textWidth(renderer, button.label, scale)) / 2,
                        bounds.position.y + (bounds.size.y - textHeight(renderer, scale)) / 2 - 1},
-                      scale, button.placeholder ? muted : white))
+                      scale, button.placeholder ? muted : home && primary ? SDL_Color{18, 26, 33, 255} : white))
+            return false;
+        if (home && !drawText(renderer, U"0" + asciiText(std::to_string(i + 1)),
+                              {bounds.position.x + 15, bounds.position.y + 19}, 1,
+                              primary ? SDL_Color{41, 47, 47, 255} : SDL_Color{185, 149, 97, 255}))
             return false;
         if (primary && !button.placeholder &&
             !rectangle(renderer, {{bounds.position.x, bounds.position.y}, {3, bounds.size.y}}, {219, 175, 101, 255}))
@@ -680,7 +693,8 @@ bool renderMenu(SDL_Renderer* renderer, const Menu& menu, const Workshop* worksh
     }
     const auto footer =
         menu.message().empty()
-            ? (menu.screen() == Screen::Main ? U"Мышь / стрелки / Enter"
+            ? (menu.canSkipRoll() ? U"Пробел — получить результат сразу"
+               : menu.screen() == Screen::Main ? U"Мышь / стрелки / Enter"
                : menu.screen() == Screen::Lobby || menu.screen() == Screen::Result ? U"Esc — выйти из комнаты"
                : menu.screen() == Screen::Connecting ? U"Esc — отмена"
                : menu.screen() == Screen::Paused     ? U"Esc — продолжить"
