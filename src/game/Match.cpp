@@ -327,6 +327,24 @@ bool Match::chooseUpgrade(PlayerId id, UpgradeKind kind, std::uint32_t round, st
                     id <= rules_.participants && mode_.respawn[id - 1].choosing;
     if (personal && life != ~0u && life != mode_.respawn[id - 1].life)
         return false;
+    if (personal && connected_[id - 1] && kind == UpgradeKind::Continue &&
+        round == round_ && revision == selectionRevision_ &&
+        (weaponChoice_[id - 1] == WeaponChoice::Spinning || weaponChoice_[id - 1] == WeaponChoice::Revealing))
+    {
+        const auto slot = id - 1;
+        if (weaponChoice_[slot] == WeaponChoice::Spinning)
+        {
+            if (upgrade_[slot] == UpgradeKind::Ability)
+                abilities_[slot].add(rolledAbility_[slot]);
+            else if (upgrade_[slot] == UpgradeKind::ActiveQ || upgrade_[slot] == UpgradeKind::ActiveE)
+                activeLoadout_[slot][upgrade_[slot] == UpgradeKind::ActiveQ ? 0 : 1] = rolledActive_[slot];
+            else
+                loadout_[slot] = rolled_[slot];
+        }
+        spinRemaining_[slot] = 0;
+        weaponChoice_[slot] = WeaponChoice::Ready;
+        return true; // Keep respawn time and the already drawn result; never reroll.
+    }
     if (rules_.mode == GameMode::ArmsRace && kind == UpgradeKind::Weapon)
         return false;
     if (!validId(id) || id > rules_.participants || !connected_[id - 1] ||

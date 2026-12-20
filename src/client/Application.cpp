@@ -116,6 +116,8 @@ void Application::screenChanged(Screen before)
     if (before == menu_.screen())
         return;
     audio_.mixer.play(menu_.playing() ? SoundCue::Click : SoundCue::Back, .45f, 0, 3);
+    workshop_.cancel();
+    workshopSounds_.clear();
     world_.clearPlayerInput(World::localPlayerId);
     bots_.synchronize(menu_);
     bots_.clearInput();
@@ -140,6 +142,7 @@ bool Application::handle(MenuAction action)
     {
         settings_.begin();
         settings_.setAvailableSizes(windowSettings_->availableSizes());
+        settings_.setDesktopSize(windowSettings_->desktopSize());
         menu_.openSettings();
     }
     connections_.handle(action, menu_, profile_.nickname);
@@ -261,7 +264,7 @@ void Application::settingsIntent(SettingsIntent intent)
 
 int Application::smokeTest()
 {
-    if (!initialize() || !renderMenu(renderer_, menu_) || !SDL_RenderPresent(renderer_) ||
+    if (!initialize() || !renderMenu(renderer_, menu_, &workshop_) || !SDL_RenderPresent(renderer_) ||
         !renderScene(renderer_, world_))
         return 1;
     // Exercise the application loop, not just the mixer: offline polling must
@@ -366,6 +369,7 @@ int Application::run()
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
             {
                 menu_.cancelClick();
+                workshop_.cancel();
                 world_.clearPlayerInput(World::localPlayerId);
                 bots_.clearInput();
                 const auto beforeFocus = menu_.screen();
@@ -378,7 +382,10 @@ int Application::run()
                 eventInput_.synchronize();
             }
             if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED && menu_.screen() == Screen::Settings)
+            {
                 settings_.setAvailableSizes(windowSettings_->availableSizes());
+                settings_.setDesktopSize(windowSettings_->desktopSize());
+            }
             if (menu_.screen() == Screen::Settings && event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                 settings_.event(event, window_, renderer_);
             if ((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) == 0)
@@ -408,6 +415,18 @@ int Application::run()
                 }
                 screenChanged(before);
                 continue;
+            }
+            if (before == Screen::Main && (event.type == SDL_EVENT_MOUSE_MOTION ||
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP))
+            {
+                const bool motion = event.type == SDL_EVENT_MOUSE_MOTION;
+                Vec2 point;
+                SDL_RenderCoordinatesFromWindow(renderer_, motion ? event.motion.x : event.button.x,
+                                                 motion ? event.motion.y : event.button.y, &point.x, &point.y);
+                workshop_.hover(point);
+                if (!motion && event.button.button == SDL_BUTTON_LEFT &&
+                    (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? workshop_.press(point) : workshop_.release(point)))
+                    continue;
             }
             const auto presses = eventInput_.press(event, settings_.active().bindings);
             MenuAction action = MenuAction::None;
@@ -459,12 +478,20 @@ int Application::run()
                     }
                     if ((menu_.screen() == Screen::Armory && key == SDL_SCANCODE_LEFT) ||
                         key == SDL_SCANCODE_UP || (key == SDL_SCANCODE_W && before != Screen::Address))
-                        menu_.moveSelection(-1);
+                        menu_.screen() == Screen::Armory ? menu_.moveSelection(-1) : menu_.navigateSelection(0, -1);
                     if ((menu_.screen() == Screen::Armory && key == SDL_SCANCODE_RIGHT) ||
                         key == SDL_SCANCODE_DOWN || (key == SDL_SCANCODE_S && before != Screen::Address))
-                        menu_.moveSelection(1);
+                        menu_.screen() == Screen::Armory ? menu_.moveSelection(1) : menu_.navigateSelection(0, 1);
+                    if (key == SDL_SCANCODE_LEFT && menu_.screen() != Screen::Armory)
+                        menu_.navigateSelection(-1, 0);
+                    if (key == SDL_SCANCODE_RIGHT && menu_.screen() != Screen::Armory)
+                        menu_.navigateSelection(1, 0);
+                    if (key == SDL_SCANCODE_TAB)
+                        menu_.moveSelection((event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
                     if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER)
                         action = menu_.activate();
+                    if (key == SDL_SCANCODE_SPACE && menu_.canSkipRoll())
+                        action = MenuAction::KeepWeapon;
                 }
             }
             // Only rising aggregate action edges produce discrete gameplay events.
@@ -598,6 +625,12 @@ int Application::run()
         const Uint64 now = SDL_GetTicksNS();
         const double elapsed = static_cast<double>(now - previousTime) / 1e9;
         previousTime = now;
+        if (menu_.screen() == Screen::Main && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS))
+        {
+            auto events = workshop_.update(static_cast<float>(elapsed));
+            workshopSounds_.update(static_cast<float>(elapsed), workshop_.world().players(),
+                                    workshop_.world().arena(), events, 1, {}, workshop_.world().bullets());
+        }
         if ((menu_.playing() || (menu_.bots() && menu_.screen() == Screen::Armory)) && !session)
         {
             accumulator += std::min(elapsed, .1);
@@ -757,7 +790,7 @@ int Application::run()
         if (menu_.screen() == Screen::Settings)
             rendered = renderSettings(renderer_, settings_, SDL_GetTicks(), menu_.lan());
         else if (!menu_.playing())
-            rendered = rendered && renderMenu(renderer_, menu_);
+            rendered = rendered && renderMenu(renderer_, menu_, &workshop_);
         if (sceneVisible && (session || bots_.match()) && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB])
         {
             auto state = session ? *session->snapshot() : bots_.match()->snapshot();

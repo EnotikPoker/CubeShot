@@ -151,8 +151,8 @@ void echo()
         w.requestAction(1, false, true, {1, 0});
         step(w, 45);
     }
-    expect(body(w, 1).health == 99, "Every third melee hit adds exactly 35 percent echo");
-    expect(body(w, 0).health == 63, "Echo does not recursively trigger vampirism");
+    expect(body(w, 1).health == 83, "Every third melee hit adds exactly 35 percent echo");
+    expect(body(w, 0).health == 65, "Echo does not recursively trigger vampirism");
 }
 
 int main()

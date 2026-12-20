@@ -13,6 +13,44 @@ namespace cubeshot
 {
 using namespace botdetail;
 
+void BotController::closeCombat(const Player& self, PlayerInput& input)
+{
+    if (!perceived_.target || time_ < dodgeUntil_ || hazardCost(self.position) > 0)
+        return;
+    const auto& target = *perceived_.target;
+    const Vec2 other{target.position.x + target.size.x / 2 + target.velocity.x * tuning_.reaction * .5f,
+                      target.position.y + target.size.y / 2};
+    const Vec2 own{self.position.x + self.size.x / 2, self.position.y + self.size.y / 2};
+    const float dx = other.x - own.x, dy = other.y - own.y;
+    const float range = std::hypot(dx, dy);
+    if (range > 180 || std::abs(dy) > self.size.y + target.size.y + 20)
+        return;
+    const bool melee = meleeWeapon(self.weapon.kind);
+    const float reach = abilityProfile(self.weapon.kind, self.abilities).maximum;
+    // Keep an actual swing window instead of continually navigating to a distant graph node.
+    if (melee && range < reach + self.size.x + 25)
+    {
+        input.moveDirection = std::abs(dx) > self.size.x * .8f ? (dx > 0 ? 1.f : -1.f) : 0.f;
+        if (dy < -self.size.y && self.grounded && std::abs(dx) > self.size.x)
+            input.jump = true;
+        return;
+    }
+    if (!melee && self.grounded && target.grounded && std::abs(dy) < self.size.y * .6f && range < 145)
+    {
+        float away = dx >= 0 ? -1.f : 1.f;
+        // When pinned, sidestep underneath/around the attacker rather than walking into the wall.
+        Rect trial = self.bounds();
+        trial.position.x += away * 28;
+        bool blocked = trial.position.x < arena_.bounds.position.x ||
+                       trial.position.x + trial.size.x > arena_.bounds.position.x + arena_.bounds.size.x;
+        for (auto wall : arena_.solidsNear(trial))
+            blocked = blocked || collision::overlaps(trial, wall);
+        if (blocked)
+            away = -away;
+        input.moveDirection = away;
+    }
+}
+
 void BotController::cancelRoute(bool failed)
 {
     if (failed && pathIndex_ < path_.size())

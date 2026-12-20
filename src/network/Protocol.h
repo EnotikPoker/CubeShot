@@ -6,7 +6,7 @@
 
 namespace cubeshot::network
 {
-constexpr unsigned protocolVersion = 15;
+constexpr unsigned protocolVersion = 16;
 constexpr std::uint16_t gamePort = 27015, discoveryPort = 27016;
 constexpr int maxPacketBytes = 64 * 1024;
 wire::Envelope envelope();

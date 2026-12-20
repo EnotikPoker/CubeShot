@@ -48,6 +48,8 @@ int Bullet::impactDamage() const
         factor = std::clamp(1 - .9f * (travelled - d.effectiveRange * rangeScale) /
                                     (.75f * d.effectiveRange * rangeScale),
                             .1f, 1.f);
+    if (corpsePierced && active == ActiveKind::None && ballisticWeapon(weapon))
+        factor *= .9f;
     if (weapon == WeaponKind::FireBoomerang && returning)
         factor *= returnPower;
     return std::max(1, static_cast<int>(std::lround(damage * factor)));

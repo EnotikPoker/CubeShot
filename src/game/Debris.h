@@ -67,6 +67,7 @@ public:
                int volleyDamage = 0);
     void update(float dt, const Arena& arena, const std::vector<Player>& players);
     std::optional<DebrisHit> trace(Vec2 from, Vec2 to, float radius = Bullet::radius) const;
+    std::vector<DebrisHit> contacts(Vec2 from, Vec2 to, float radius = Bullet::radius) const;
     bool hit(const DebrisHit& target, const Bullet& bullet, Vec2 position);
     const std::vector<Corpse>& corpses() const;
     const std::vector<PhysicsPiece>& pieces() const;

@@ -42,6 +42,7 @@ void SettingsController::begin()
 
 void SettingsController::selectTab(SettingsTab tab)
 {
+    editingNickname_ = false;
     tab_ = tab;
     selection_ = 5;
     pressed_.reset();
@@ -111,7 +112,8 @@ std::vector<SettingsItem> SettingsController::items() const
         const auto& d = draft_.display;
         const std::u32string labels[]{
             U"Режим: " + std::u32string(d.fullscreen ? U"Полный экран" : U"Окно"),
-            U"Размер окна: " + number(d.size.width) + U" x " + number(d.size.height),
+            (d.fullscreen ? U"Монитор: " + number(desktopSize_.width) + U" x " + number(desktopSize_.height)
+                          : U"Размер окна: " + number(d.size.width) + U" x " + number(d.size.height)),
             U"VSync: " + std::u32string(d.vsync ? U"Вкл" : U"Выкл"),
             U"Лимит FPS: " + (d.fps ? number(d.fps) : std::u32string(U"Без лимита"))};
         for (int i = 0; i < 4; ++i)
@@ -247,6 +249,25 @@ SettingsIntent SettingsController::event(const SDL_Event& event, SDL_Window* win
         return SettingsIntent::None;
     }
     const bool keyDown = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat;
+    if (editingNickname_ && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+        event.button.button == SDL_BUTTON_LEFT)
+    {
+        Vec2 point;
+        if (SDL_RenderCoordinatesFromWindow(renderer, event.button.x, event.button.y, &point.x, &point.y))
+        {
+            const auto list = items();
+            const auto field = std::find_if(list.begin(), list.end(), [](const auto& item)
+                                            { return item.kind == SettingsItem::Kind::Nickname; });
+            if (field == list.end() || !inside(point, field->bounds))
+                editingNickname_ = false; // Continue processing this very click.
+        }
+    }
+    if (editingNickname_ && keyDown && event.key.scancode == SDL_SCANCODE_TAB)
+    {
+        editingNickname_ = false;
+        ++selection_; // The next control is Apply; Tab must not switch tabs while typing.
+        return SettingsIntent::None;
+    }
     if (editingNickname_)
     {
         if (event.type == SDL_EVENT_TEXT_INPUT)
@@ -379,6 +400,7 @@ void SettingsController::finish(const Save& save)
 
 void SettingsController::apply(WindowSettings& window, const Save& save, std::uint64_t now)
 {
+    editingNickname_ = false;
     if (!validDisplay(draft_.display) || !validBindings(draft_.bindings) || !validAudio(draft_.audio))
     {
         message_ = U"Проверьте настройки";

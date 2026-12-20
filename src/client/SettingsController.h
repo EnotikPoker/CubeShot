@@ -115,6 +115,8 @@ public:
         return selection_;
     }
 
+    void setDesktopSize(WindowSize size) { desktopSize_ = size; }
+
     void setAvailableSizes(std::vector<WindowSize> sizes)
     {
         sizes_ = std::move(sizes);
@@ -149,6 +151,7 @@ private:
     std::vector<WindowSize> sizes_{windowSizes.begin(), windowSizes.end()};
     std::optional<std::pair<InputAction, unsigned>> capture_;
     std::optional<int> pressed_;
+    WindowSize desktopSize_{};
     int selection_ = 0;
     bool editingNickname_ = false, preview_ = false;
     std::uint64_t deadline_ = 0;

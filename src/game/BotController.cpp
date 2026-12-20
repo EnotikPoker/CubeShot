@@ -56,6 +56,10 @@ void BotController::reset()
     leftGround_ = false;
     dodgeUntil_ = dodgeMove_ = nextDodgeJump_ = 0;
     jumpedBullets_.clear();
+    missedThreats_.clear();
+    nextDodgeDecision_ = desiredError_ = reacquireUntil_ = 0;
+    lastTargetVelocity_ = {};
+    aimTarget_ = 0;
     enemyShots_ = 0;
     enemyCharging_ = false;
     enemyShotAt_ = -100;
@@ -214,19 +218,30 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
         input.moveDirection = dodgeMove_;
     else
         input = navigate(observation.self, goal_, dt);
+    closeCombat(observation.self, input);
     avoidBullets(observation, input);
     if (time_ >= nextAim_)
     {
-        error_ = std::uniform_real_distribution<float>(-tuning_.aimErrorDegrees,
+        desiredError_ = std::uniform_real_distribution<float>(-tuning_.aimErrorDegrees,
                                                        tuning_.aimErrorDegrees)(random_) *
                  pi / 180;
-        nextAim_ = time_ + .4f;
+        nextAim_ = time_ + std::uniform_real_distribution<float>(.4f, .7f)(random_);
     }
+    error_ += (desiredError_ - error_) * std::min(1.f, dt * 6);
     bool alignedFire = false;
     if (perceived_.target)
     {
         // Extrapolate the delayed observation, never the opponent's unobserved input.
         auto estimate = *perceived_.target;
+        if (estimate.id != aimTarget_ ||
+            (estimate.velocity.x * lastTargetVelocity_.x < 0 && std::abs(estimate.velocity.x - lastTargetVelocity_.x) > 100))
+        {
+            aimTarget_ = estimate.id;
+            reacquireUntil_ = time_ + tuning_.reaction * .35f;
+            nextAttack_ = 0;
+        }
+        lastTargetVelocity_ = estimate.velocity;
+        estimate.velocity.x *= tuning_.leadConfidence;
         Player predicted =
             predictBotTarget(estimate, perceived_.self, std::max(0.f, time_ - perceived_.time), arena_);
         estimate.position = predicted.position;
@@ -237,6 +252,7 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
         estimate.motionPhase = predicted.motionPhase;
         estimate.lean = predicted.lean;
         estimate.landing = predicted.landing;
+        estimate.velocity.x *= tuning_.leadConfidence;
         bool demolitionShot = false;
         if (time_ >= nextAttack_)
         {
@@ -307,7 +323,8 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
         {
             float current = std::atan2(aim_.y, aim_.x), desired = std::atan2(tracking.y, tracking.x);
             float change = std::remainder(desired - current, 2 * pi);
-            current += std::clamp(change, -(hard_ ? 10.f : 6.f) * dt, (hard_ ? 10.f : 6.f) * dt);
+            const float turning = tuning_.trackingSpeed * (std::hypot(tracking.x, tracking.y) < 150 ? 1.8f : 1.f);
+            current += std::clamp(change, -turning * dt, turning * dt);
             aim_ = {std::cos(current), std::sin(current)};
         }
         if (solution)
@@ -315,7 +332,8 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
             float current = std::atan2(aim_.y, aim_.x);
             const float desired = std::atan2(solution->direction.y, solution->direction.x);
             float change = std::remainder(desired - current, 2 * pi);
-            current += std::clamp(change, -(hard_ ? 10.f : 6.f) * dt, (hard_ ? 10.f : 6.f) * dt);
+            const float turning = tuning_.trackingSpeed * (std::hypot(tracking.x, tracking.y) < 150 ? 1.8f : 1.f);
+            current += std::clamp(change, -turning * dt, turning * dt);
             aim_ = {std::cos(current), std::sin(current)};
             bool valid =
                 demolitionShot || !meleeWeapon(observation.self.weapon.kind) ||
@@ -324,7 +342,7 @@ PlayerInput BotController::update(const BotObservation& observation, float dt)
                              predicted, arena_,
                              attackStats(observation.self.weapon.kind, observation.self.abilities).halfAngle)
                     .has_value();
-            alignedFire = std::abs(change) < .06f && valid;
+            alignedFire = std::abs(change) < .08f && valid && time_ >= reacquireUntil_;
             if (alignedFire)
                 intent_ = demolitionShot ? BotIntent::Demolish : BotIntent::Attack;
             if (observation.target && time_ >= nextShot_ && observation.self.weapon.cooldown <= 0 &&

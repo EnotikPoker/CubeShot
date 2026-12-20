@@ -31,11 +31,11 @@ BotTuning botTuning(BotDifficulty difficulty)
     switch (difficulty)
     {
         case BotDifficulty::Easy:
-            return {.5f, 8, .75f, .25f};
+            return {.45f, 8, .42f, .25f, .55f, .35f, 3.5f, .55f};
         case BotDifficulty::Hard:
-            return {.1f, .75f, .25f, .65f};
+            return {.18f, 2, .25f, .45f, .24f, .9f, 7.f, .9f};
         default:
-            return {.18f, 1.75f, .25f, .55f};
+            return {.28f, 4, .30f, .35f, .35f, .65f, 5.f, .75f};
     }
 }
 

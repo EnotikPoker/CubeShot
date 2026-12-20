@@ -1,4 +1,7 @@
 #include "client/Menu.h"
+#include "client/MenuLayout.h"
+#include <cmath>
+#include <limits>
 #include "network/Identity.h"
 #include <algorithm>
 
@@ -143,6 +146,8 @@ std::vector<MenuButton> Menu::buttons() const
                       {U"Активная E", {}, choice != WeaponChoice::Pending}};
             if (snapshot_.rules.mode == GameMode::ArmsRace)
                 result[0].placeholder = true;
+            if (canSkipRoll())
+                result.push_back({U"Пропустить · Пробел", {}});
             break;
         }
         case Screen::BotSetup:
@@ -182,7 +187,7 @@ std::vector<MenuButton> Menu::buttons() const
                 result.push_back({U"Состав / команды", {}});
                 if (snapshot_.voting && own_ && snapshot_.votes[own_ - 1] < 0)
                     result[0].label = U"Голосовать за карту";
-                else if (snapshot_.voting && (snapshot_.votes[0] < 0 || snapshot_.votes[1] < 0))
+                else if (snapshot_.voting && std::any_of(snapshot_.votes.begin(), snapshot_.votes.begin() + snapshot_.rules.participants, [](auto vote) { return vote < 0; }))
                     result[0].placeholder = true;
             }
             break;
@@ -228,12 +233,31 @@ std::vector<MenuButton> Menu::buttons() const
         for (unsigned i = 0; i < result.size(); ++i)
             result[i].bounds = i < 3 ? Rect{{166.f + i * 214, 432}, {200, 30}}
                                      : Rect{{166.f + (i - 3) * 320, 472}, {308, 30}};
+    if (screen_ == Screen::Armory && canSkipRoll())
+    {
+        for (unsigned i = 0; i < 5; ++i)
+            result[i].bounds = {};
+        result.back().bounds = {{310, 440}, {340, 48}};
+    }
+    if (screen_ == Screen::Main)
+        for (unsigned i = 0; i < result.size(); ++i)
+            result[i].bounds = {{40, 226.f + i * 70}, {302, 54}};
     if (screen_ == Screen::BotSetup || screen_ == Screen::Lobby)
     {
-        for (unsigned i = 0; i < result.size(); ++i)
-            result[i].bounds = {
-                {32.f + (i % 2) * 464, (screen_ == Screen::BotSetup ? 266.f : 242.f) + (i / 2) * 48},
-                {432, 40}};
+        const bool bots = screen_ == Screen::BotSetup;
+        result[bots ? 0 : 1].bounds = layout::previousMap;
+        result[bots ? 1 : 2].bounds = layout::nextMap;
+        result[bots ? 6 : 4].bounds = layout::rule(0); // mode
+        result[bots ? 7 : 6].bounds = layout::rule(1); // format
+        result[bots ? 5 : 3].bounds = layout::rule(2); // victory condition
+        result[bots ? 8 : 7].bounds = layout::rule(3); // friendly fire
+        result[bots ? 9 : 8].bounds = layout::rosterEdit;
+        result[bots ? 4 : 5].bounds = layout::back;
+        result[bots ? 3 : 0].bounds = layout::primary;
+        if (bots)
+            result[2].bounds = layout::rule(4);
+        if (format_ != MatchFormat::Teams)
+            result[bots ? 8 : 7].placeholder = true;
     }
     if (screen_ == Screen::Online)
         for (unsigned i = 0; i < result.size(); ++i)
@@ -304,6 +328,36 @@ void Menu::moveSelection(int direction)
         selection_ = (selection_ + direction % count + count) % count;
         pressed_.reset();
     }
+}
+
+void Menu::navigateSelection(int dx, int dy)
+{
+    const auto items = buttons();
+    if (items.empty())
+        return;
+    const auto& current = items[selection_].bounds;
+    const Vec2 origin{current.position.x + current.size.x / 2, current.position.y + current.size.y / 2};
+    float best = std::numeric_limits<float>::max();
+    int next = selection_;
+    for (unsigned i = 0; i < items.size(); ++i)
+    {
+        if (int(i) == selection_ || items[i].placeholder)
+            continue;
+        const auto& b = items[i].bounds;
+        const float x = b.position.x + b.size.x / 2 - origin.x;
+        const float y = b.position.y + b.size.y / 2 - origin.y;
+        const float along = x * dx + y * dy, across = std::abs(x * dy - y * dx);
+        if (along <= .1f)
+            continue;
+        const float score = along + across * 3;
+        if (score < best)
+        {
+            best = score;
+            next = int(i);
+        }
+    }
+    selection_ = next;
+    pressed_.reset();
 }
 
 std::optional<int> Menu::buttonAt(Vec2 position) const
@@ -560,7 +614,7 @@ MenuAction Menu::activate()
             open(Screen::Modes);
     }
     else if (screen_ == Screen::Armory)
-        return selection_ == 0   ? MenuAction::RollWeapon
+        return selection_ == 5 ? MenuAction::KeepWeapon : selection_ == 0   ? MenuAction::RollWeapon
                : selection_ == 1 ? MenuAction::RollAbility
                : selection_ == 3 ? MenuAction::RollActiveQ
                : selection_ == 4 ? MenuAction::RollActiveE

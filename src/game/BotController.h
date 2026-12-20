@@ -32,6 +32,7 @@ std::u32string_view botDifficultyName(BotDifficulty difficulty);
 struct BotTuning
 {
     float reaction, aimErrorDegrees, shotInterval, dodgeHorizon;
+    float dodgeInterval, dodgeChance, trackingSpeed, leadConfidence;
 };
 
 BotTuning botTuning(BotDifficulty difficulty);
@@ -129,6 +130,7 @@ private:
     Vec2 lastGoal_{};
     Vec2 chooseGoal(const Player& self, const std::optional<BotTarget>& target);
     PlayerInput navigate(const Player& self, Vec2 goal, float dt);
+    void closeCombat(const Player& self, PlayerInput& input);
     void avoidBullets(const BotObservation& observation, PlayerInput& input);
     void cancelRoute(bool failed);
     void useActives(const BotObservation& observation, PlayerInput& input);
@@ -170,7 +172,11 @@ private:
     bool leftGround_ = false;
     float barrelEscapeUntil_ = 0, barrelEscapeMove_ = 0, barrelBlockedAt_ = 0;
     std::uint64_t blockedBarrel_ = 0;
-    float dodgeUntil_ = 0, dodgeMove_ = 0, nextDodgeJump_ = 0;
+    float dodgeUntil_ = 0, dodgeMove_ = 0, nextDodgeJump_ = 0, nextDodgeDecision_ = 0;
+    float desiredError_ = 0, reacquireUntil_ = 0;
+    Vec2 lastTargetVelocity_{};
+    PlayerId aimTarget_ = 0;
+    std::unordered_set<BulletId> missedThreats_;
     std::unordered_set<BulletId> jumpedBullets_;
 };
 } // namespace cubeshot

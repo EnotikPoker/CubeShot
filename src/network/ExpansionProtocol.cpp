@@ -64,6 +64,9 @@ bool decodePlayerExpansion(const wire::Player& v, Player& p)
 
 void encodeBulletExpansion(wire::Bullet& v, const Bullet& b)
 {
+    v.set_corpse_pierced(b.corpsePierced);
+    for (auto id : b.remainsContacts)
+        v.add_remains_contacts(id);
     v.set_owner_life(b.ownerLife);
     v.set_reflections(b.reflections);
     v.set_bounces(b.bounces);
@@ -80,6 +83,15 @@ bool decodeBulletExpansion(const wire::Bullet& v, Bullet& b)
     if (v.reflections() > 1 || v.bounces() > 3 || v.blast_damage() > 120 || v.terrain_damage() > 200 ||
         !bounded(v.blast_radius(), 0, 240) || !bounded(v.terrain_radius(), 0, 144))
         return false;
+    if (v.remains_contacts_size() > int(Bullet::maxRemainsContacts))
+        return false;
+    for (auto id : v.remains_contacts())
+    {
+        if (!id || std::find(b.remainsContacts.begin(), b.remainsContacts.end(), id) != b.remainsContacts.end())
+            return false;
+        b.remainsContacts.push_back(id);
+    }
+    b.corpsePierced = v.corpse_pierced();
     b.ownerLife = v.owner_life();
     b.reflections = v.reflections();
     b.bounces = v.bounces();

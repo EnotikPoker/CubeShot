@@ -9,6 +9,7 @@
 #include "client/SettingsController.h"
 #include "client/SoundScene.h"
 #include "client/VisualAssets.h"
+#include "client/Workshop.h"
 #include "game/World.h"
 #include <cstdint>
 #include <memory>
@@ -57,6 +58,8 @@ private:
     SoundScene sounds_{audio_.mixer};
     bool wasConnected_ = false;
     Menu menu_;
+    Workshop workshop_;
+    SoundScene workshopSounds_{audio_.mixer};
     std::array<int, 2> buildScroll_{};
     GameplayInputGate inputGate_;
     InputEventState eventInput_;

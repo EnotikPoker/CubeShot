@@ -46,6 +46,12 @@ bool SdlWindowSettings::settled(const DisplaySettings& settings) const
            height == settings.size.height;
 }
 
+WindowSize SdlWindowSettings::desktopSize() const
+{
+    const auto* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_));
+    return mode ? WindowSize{mode->w, mode->h} : WindowSize{};
+}
+
 std::vector<WindowSize> SdlWindowSettings::availableSizes() const
 {
     SDL_Rect bounds{};

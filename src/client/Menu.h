@@ -228,6 +228,7 @@ public:
     std::u32string_view message() const;
     std::vector<MenuButton> buttons() const;
     void moveSelection(int direction);
+    void navigateSelection(int dx, int dy);
     void hover(Vec2 position);
     void press(Vec2 position);
     MenuAction release(Vec2 position);
@@ -263,6 +264,14 @@ public:
     const WorldSnapshot& networkSnapshot() const
     {
         return snapshot_;
+    }
+
+    bool canSkipRoll() const
+    {
+        return screen_ == Screen::Armory && own_ && snapshot_.rules.mode == GameMode::Control &&
+               snapshot_.phase == MatchPhase::Round && snapshot_.mode.respawn[own_ - 1].choosing &&
+               (snapshot_.weaponChoice[own_ - 1] == WeaponChoice::Spinning ||
+                snapshot_.weaponChoice[own_ - 1] == WeaponChoice::Revealing);
     }
 
     PlayerId ownId() const

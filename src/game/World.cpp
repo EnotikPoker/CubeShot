@@ -331,16 +331,39 @@ bool World::moveBullet(Bullet& bullet, Vec2 destination)
             hitSurface = false;
         }
     }
-    auto remains = debris_.trace(bullet.position, destination, bullet.collisionRadius);
-    if (remains && remains->fraction < nearest)
-    {
-        nearest = remains->fraction;
-        victim = nullptr;
-        entityHit.reset();
-        hitSurface = false;
-    }
-    else
-        remains.reset();
+    // Remains can react before the first real obstruction, but never consume a shot.
+    // Trace once: fragmentation may append pieces, which this same shot must not hit again.
+    if (!explosiveWeapon(bullet.weapon) && bullet.weapon != WeaponKind::StickyLauncher &&
+        bullet.active == ActiveKind::None)
+        for (const auto& contact : debris_.contacts(bullet.position, destination, bullet.collisionRadius))
+        {
+            if (contact.fraction >= std::min(nearest, 1.00001f))
+                break;
+            const auto& piece = contact.fragment ? debris_.pieces()[contact.index]
+                                                 : debris_.corpses()[contact.index].body;
+            const auto id = piece.id;
+            const auto owner = piece.owner;
+            if (bullet.remainsContacts.size() >= Bullet::maxRemainsContacts ||
+                std::find(bullet.remainsContacts.begin(), bullet.remainsContacts.end(), id) !=
+                    bullet.remainsContacts.end())
+                continue;
+            bullet.remainsContacts.push_back(id);
+            Vec2 point{bullet.position.x + (destination.x - bullet.position.x) * contact.fraction,
+                       bullet.position.y + (destination.y - bullet.position.y) * contact.fraction};
+            auto impact = bullet;
+            impact.travelled = std::max(0.f, impact.travelled -
+                                                   std::hypot(destination.x - point.x, destination.y - point.y));
+            impact.damage = impact.impactDamage();
+            const auto previousPieces = debris_.pieces().size();
+            const bool broken = debris_.hit(contact, impact, point);
+            // Newly detached material belongs to this contact, not a second hit next tick.
+            for (auto i = previousPieces; i < debris_.pieces().size() &&
+                 bullet.remainsContacts.size() < Bullet::maxRemainsContacts; ++i)
+                bullet.remainsContacts.push_back(debris_.pieces()[i].id);
+            emit(broken ? EventKind::CorpseBreak : EventKind::CorpseHit, impact, point, owner);
+            if (!contact.fragment && ballisticWeapon(bullet.weapon))
+                bullet.corpsePierced = true;
+        }
     if (nearest <= 1.0f)
     {
         Vec2 at{bullet.position.x + (destination.x - bullet.position.x) * nearest,
@@ -417,14 +440,7 @@ bool World::moveBullet(Bullet& bullet, Vec2 destination)
         auto impact = bullet;
         impact.damage = bullet.impactDamage();
         bool applied = true;
-        if (remains)
-        {
-            const auto owner = remains->fragment ? debris_.pieces()[remains->index].owner
-                                                 : debris_.corpses()[remains->index].body.owner;
-            const bool broken = debris_.hit(*remains, impact, at);
-            emit(broken ? EventKind::CorpseBreak : EventKind::CorpseHit, impact, at, owner);
-        }
-        else if (victim)
+        if (victim)
         {
             applied = damage(*victim, impact, at, impact.damage, incendiaryWeapon(bullet.weapon));
             if (bullet.active == ActiveKind::Harpoon && damageLiving_ && victim->spawnProtection <= 0)

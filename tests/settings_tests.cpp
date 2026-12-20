@@ -314,8 +314,7 @@ void transactionAndEditing()
     expect(controller.draftNickname() == "Ёжи", "Backspace removes whole UTF-8 letter");
     controller.appendNickname("🙂");
     expect(controller.draftNickname() == "Ёжи", "Reject unsupported characters");
-    send(controller, SDL_SCANCODE_TAB);
-    expect(controller.tab() == SettingsTab::Player, "Typing does not navigate tabs");
+
     send(controller, SDL_SCANCODE_ESCAPE);
     expect(controller.draftNickname() == "Старый" && !controller.editingNickname(),
            "Esc cancels current text edit");
@@ -422,6 +421,51 @@ void menuAndTiming()
     expect(pacer.due(1, 0) && pacer.waitMilliseconds(1, 0) == 0, "Unlimited disables software wait");
 }
 
+void nicknameClickThrough()
+{
+    std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_CreateSurface(960, 540, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+        SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+    SettingsController controller;
+    controller.initialize({}, "Player");
+    send(controller, SDL_SCANCODE_RETURN);
+    expect(controller.editingNickname(), "Enter begins nickname editing");
+    controller.clearNickname();
+    controller.appendNickname("Новый");
+    auto click = [&](Vec2 point)
+    {
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.x = point.x; e.button.y = point.y;
+        controller.event(e, nullptr, renderer.get());
+        e.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        return controller.event(e, nullptr, renderer.get());
+    };
+    expect(click({100, 454}) == SettingsIntent::Apply && !controller.editingNickname(),
+           "First click on Apply finishes nickname editing and activates Apply");
+    FakeWindow window;
+    bool saved = false;
+    controller.apply(window, [&](const Settings&, const std::string& name, std::string&) { return saved = name == "Новый"; }, 0);
+    expect(saved, "Apply persists nickname without Enter");
+    controller.begin();
+    send(controller, SDL_SCANCODE_RETURN);
+    click({250, 96});
+    expect(controller.tab() == SettingsTab::Display && !controller.editingNickname(),
+           "A tab responds to first click while editing nickname");
+    controller.selectTab(SettingsTab::Player);
+    send(controller, SDL_SCANCODE_RETURN);
+    send(controller, SDL_SCANCODE_TAB);
+    expect(!controller.editingNickname() && controller.items()[controller.selection()].kind == SettingsItem::Kind::Apply,
+           "Tab leaves nickname and focuses Apply");
+    Settings high;
+    high.display.size = {2560, 1440};
+    expect(validDisplay(high.display), "1440p window size is valid");
+    high.display.size = {3840, 2160};
+    expect(validDisplay(high.display), "4K window size is valid");
+}
+
 void renderPages()
 {
     using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
@@ -479,6 +523,7 @@ int main()
         storage();
         transactionAndEditing();
         menuAndTiming();
+        nicknameClickThrough();
         renderPages();
         std::cout << "Settings, input, persistence, rollback and navigation passed\n";
     }

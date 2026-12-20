@@ -60,6 +60,13 @@ int main()
         rich.pieces.push_back({11, 2, {310, 400}, {80, -60}, {11, 7}, .3f, 4});
         rich.pieces.back().outline = {{-5.5f, -3.5f}, {5.5f, -3.5f}, {5.5f, 3.5f}, {-5.5f, 3.5f}};
         refreshPiece(rich.pieces.back());
+        Bullet piercing;
+        piercing.id = 1;
+        piercing.shooterId = 1;
+        piercing.position = {300, 200};
+        piercing.corpsePierced = true;
+        piercing.remainsContacts = {10, 11};
+        rich.bullets.push_back(piercing);
         auto encodedRich = encodeSnapshot(rich);
         auto decodedRich = decodeSnapshot(encodedRich);
         expect(decodedRich && decodedRich->corpses[0].body.outline.size() == 4 &&
@@ -67,6 +74,11 @@ int main()
                    decodedRich->players[0].weapon.kind == WeaponKind::Sniper &&
                    decodedRich->rolled[0] == WeaponKind::Shotgun,
                "Weapon, roulette and physical remains roundtrip");
+        expect(decodedRich->bullets[0].corpsePierced && decodedRich->bullets[0].remainsContacts == piercing.remainsContacts,
+               "Piercing attenuation and contact suppression roundtrip");
+        auto badContacts = encodedRich;
+        badContacts.mutable_bullets(0)->add_remains_contacts(10);
+        expect(!decodeSnapshot(badContacts), "Reject duplicate projectile/remains contacts");
         auto badPiece = encodedRich;
         badPiece.mutable_pieces(0)->set_id(10);
         expect(!decodeSnapshot(badPiece), "Reject duplicate remains identities");

@@ -33,6 +33,10 @@ struct Bullet
     bool ignites = false, twinned = false;
     unsigned ricochets = 0, penetrations = 0;
     float power = 1, terrainPower = 1, blastScale = 1, rangeScale = 1, spreadScale = 1;
+    // Remains are nonblocking contacts. Remember contacts across simulation ticks.
+    static constexpr std::size_t maxRemainsContacts = 64;
+    bool corpsePierced = false;
+    std::vector<std::uint64_t> remainsContacts;
     int impactDamage() const;
     ActiveKind active = ActiveKind::None;
     float boomOutSpeed = 560, boomReturnSpeed = 700, boomRange = 308, returnPower = 1, legTravel = 0;
